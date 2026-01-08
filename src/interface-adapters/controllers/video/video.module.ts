@@ -46,6 +46,8 @@ import { StorageModule } from '../../services/storage/storage.module';
     {
       provide: VideoUploadUseCase,
       useFactory: (videoRepository: VideoRepository, storageService: any) => {
+        console.log('VideoUploadUseCase factory - storageService:', storageService);
+        console.log('VideoUploadUseCase factory - storageService type:', typeof storageService);
         return new VideoUploadUseCase(videoRepository, storageService);
       },
       inject: [VideoRepository, 'IStorageService'],
