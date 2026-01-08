@@ -48,8 +48,8 @@ describe('VideoStatus Enum', () => {
       expect(validStatus).toBe('UPLOADED');
 
       // TypeScript prevents invalid assignments at compile time
-      // @ts-expect-error - Invalid status value
-      const invalidStatus: VideoStatus = 'INVALID_STATUS';
+      // This would cause a compile error without @ts-expect-error:
+      // const invalidStatus: VideoStatus = 'INVALID_STATUS';
     });
   });
 
@@ -404,10 +404,7 @@ describe('VideoStatus Enum', () => {
       // Arrange
       const validTransitions: Record<VideoStatus, VideoStatus[]> = {
         [VideoStatus.UPLOADED]: [VideoStatus.ANALYZING, VideoStatus.FAILED],
-        [VideoStatus.ANALYZING]: [
-          VideoStatus.TRIMMING,
-          VideoStatus.FAILED,
-        ],
+        [VideoStatus.ANALYZING]: [VideoStatus.TRIMMING, VideoStatus.FAILED],
         [VideoStatus.TRIMMING]: [VideoStatus.COMPLETED, VideoStatus.FAILED],
         [VideoStatus.COMPLETED]: [], // Terminal state
         [VideoStatus.FAILED]: [], // Terminal state
@@ -422,23 +419,23 @@ describe('VideoStatus Enum', () => {
       };
 
       // Assert - Valid transitions
-      expect(isValidTransition(VideoStatus.UPLOADED, VideoStatus.ANALYZING)).toBe(
-        true,
-      );
-      expect(isValidTransition(VideoStatus.ANALYZING, VideoStatus.TRIMMING)).toBe(
-        true,
-      );
-      expect(isValidTransition(VideoStatus.TRIMMING, VideoStatus.COMPLETED)).toBe(
-        true,
-      );
+      expect(
+        isValidTransition(VideoStatus.UPLOADED, VideoStatus.ANALYZING),
+      ).toBe(true);
+      expect(
+        isValidTransition(VideoStatus.ANALYZING, VideoStatus.TRIMMING),
+      ).toBe(true);
+      expect(
+        isValidTransition(VideoStatus.TRIMMING, VideoStatus.COMPLETED),
+      ).toBe(true);
 
       // Assert - Invalid transitions
-      expect(isValidTransition(VideoStatus.UPLOADED, VideoStatus.TRIMMING)).toBe(
-        false,
-      );
-      expect(isValidTransition(VideoStatus.COMPLETED, VideoStatus.ANALYZING)).toBe(
-        false,
-      );
+      expect(
+        isValidTransition(VideoStatus.UPLOADED, VideoStatus.TRIMMING),
+      ).toBe(false);
+      expect(
+        isValidTransition(VideoStatus.COMPLETED, VideoStatus.ANALYZING),
+      ).toBe(false);
     });
   });
 

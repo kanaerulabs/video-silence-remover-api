@@ -125,7 +125,7 @@ describe('SilentSegment Value Object', () => {
 
     it('should handle sub-second durations', () => {
       // Arrange
-      const segment = SilentSegment.create(1.0, 1.250);
+      const segment = SilentSegment.create(1.0, 1.25);
 
       // Act
       const duration = segment.duration;
@@ -471,7 +471,7 @@ describe('SilentSegment Value Object', () => {
     it('should use tolerance for floating point comparison', () => {
       // Arrange
       const segment1 = SilentSegment.create(1.0, 5.0);
-      const segment2 = SilentSegment.create(1.000, 5.000); // Same values, will be equal
+      const segment2 = SilentSegment.create(1.0, 5.0); // Same values, will be equal
 
       // Act
       const isEqual = segment1.equals(segment2);

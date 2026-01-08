@@ -16,7 +16,9 @@ describe('Video Entity', () => {
 
       // Assert
       expect(video.id).toBeDefined();
-      expect(video.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+      expect(video.id).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+      );
       expect(video.originalFilename).toBe(filename);
       expect(video.format).toBe(format);
       expect(video.sizeBytes).toBe(sizeBytes);
@@ -53,9 +55,9 @@ describe('Video Entity', () => {
 
     it('should throw error for empty filename', () => {
       // Arrange & Act & Assert
-      expect(() =>
-        Video.create('', VideoFormat.create('mp4'), 1024),
-      ).toThrow('Original filename cannot be empty');
+      expect(() => Video.create('', VideoFormat.create('mp4'), 1024)).toThrow(
+        'Original filename cannot be empty',
+      );
     });
 
     it('should throw error for whitespace-only filename', () => {
