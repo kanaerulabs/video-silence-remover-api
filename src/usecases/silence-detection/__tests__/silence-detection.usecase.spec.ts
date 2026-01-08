@@ -724,24 +724,32 @@ describe('SilenceDetectionUseCase', () => {
   beforeEach(() => {
     jest.clearAllMocks();
 
-    // Default mock data
-    const mockVideo = Video.create(
-      'test-video.mp4',
-      VideoFormat.create('mp4'),
-      50 * 1024 * 1024,
-      -40,
-    );
-    mockVideo.setStoragePath('/storage/videos/test.mp4');
-
+    // Default mock segments
     const mockSegments = [
       SilentSegment.create(10.5, 15.2),
       SilentSegment.create(30.0, 35.5),
       SilentSegment.create(60.1, 62.3),
     ];
 
+    // Create mock repository that returns videos with the requested ID
     mockVideoRepository = {
       save: jest.fn(),
-      findById: jest.fn().mockResolvedValue(mockVideo),
+      findById: jest.fn().mockImplementation((id: string) => {
+        // Create a video with the requested ID using Video.load()
+        const video = Video.load(
+          id,
+          'test-video.mp4',
+          VideoFormat.create('mp4'),
+          50 * 1024 * 1024,
+          VideoStatus.UPLOADED,
+          -40,
+          new Date(),
+          undefined,
+          undefined,
+          '/storage/videos/test.mp4',
+        );
+        return Promise.resolve(video);
+      }),
       update: jest
         .fn()
         .mockImplementation((video: Video) => Promise.resolve(video)),
