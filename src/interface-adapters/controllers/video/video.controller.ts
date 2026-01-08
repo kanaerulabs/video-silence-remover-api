@@ -205,12 +205,14 @@ export class VideoController {
 
     // Storage error → 500 Internal Server Error
     if (error instanceof StorageUploadError) {
+      console.error('Storage upload error:', error.message, error.originalError);
       throw new BadRequestException(
-        'Failed to upload file to storage. Please try again.',
+        `Failed to upload file to storage: ${error.originalError?.message || error.message}`,
       );
     }
 
     // Unknown error → 500 Internal Server Error
+    console.error('Unexpected error during video upload:', error);
     throw new BadRequestException(
       error.message || 'An unexpected error occurred during video upload.',
     );
