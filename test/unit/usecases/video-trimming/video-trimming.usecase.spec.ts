@@ -14,6 +14,7 @@ import { VideoStatus } from '../../../../src/domains/core/video/enums/video-stat
 import { SilentSegment } from '../../../../src/domains/core/video/value-objects/silent-segment.vo';
 import { IVideoRepository } from '../../../../src/domains/core/video/repositories/video.repository.interface';
 import { IVideoProcessingService } from '../../../../src/usecases/interfaces/video-processing.service.interface';
+import { IStorageService } from '../../../../src/usecases/interfaces/storage.service.interface';
 
 /**
  * VideoTrimmingUseCaseTests
@@ -37,6 +38,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldTrimVideoSuccessfully(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
