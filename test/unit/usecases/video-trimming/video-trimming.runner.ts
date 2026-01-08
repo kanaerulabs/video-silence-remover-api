@@ -39,6 +39,7 @@ jest.spyOn(mockStorageService, 'exists');
 jest.spyOn(mockStorageService, 'getFileSize');
 jest.spyOn(mockStorageService, 'copy');
 jest.spyOn(mockStorageService, 'move');
+jest.spyOn(mockStorageService, 'getFileStream');
 
 // Instantiate use case with mocks
 export const videoTrimmingUseCase = new VideoTrimmingUseCase(

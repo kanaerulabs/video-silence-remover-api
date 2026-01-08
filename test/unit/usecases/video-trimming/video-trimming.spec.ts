@@ -72,6 +72,7 @@ describe('VideoTrimmingUseCase', () => {
       getFileSize: jest.fn(),
       copy: jest.fn(),
       move: jest.fn(),
+      getFileStream: jest.fn(),
     } as jest.Mocked<IStorageService>;
 
     // Instantiate use case with mocks

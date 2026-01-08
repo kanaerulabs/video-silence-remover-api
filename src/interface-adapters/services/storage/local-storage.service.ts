@@ -1,6 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { promises as fs } from 'fs';
+import { promises as fs, createReadStream } from 'fs';
 import * as path from 'path';
+import { Readable } from 'stream';
 import { v4 as uuidv4 } from 'uuid';
 import { IStorageService } from '../../../usecases/interfaces/storage.service.interface';
 
@@ -251,6 +252,18 @@ export class LocalStorageService implements IStorageService {
       .normalize(relativePath)
       .replace(/^(\.\.[\/\\])+/, '');
     return path.join(this.basePath, sanitizedPath);
+  }
+
+  /**
+   * Get readable stream for file
+   *
+   * @param filePath - Relative storage path
+   * @returns Readable stream for the file
+   * @throws Error if file not found
+   */
+  getFileStream(filePath: string): Readable {
+    const fullPath = this.getFullPath(filePath);
+    return createReadStream(fullPath);
   }
 
   /**

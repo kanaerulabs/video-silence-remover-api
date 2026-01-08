@@ -1436,7 +1436,7 @@ describe('VideoController - Integration Tests', () => {
       expect(analyzingRecord?.status).toBe(VideoStatus.ANALYZING);
 
       // Act - Trim video
-      const response = await request(app.getHttpServer())
+      await request(app.getHttpServer())
         .post(`/api/videos/${videoId}/trim`)
         .expect(200);
 
@@ -1967,6 +1967,659 @@ describe('VideoController - Integration Tests', () => {
       // Percentage should be 0-100 range
       expect(response.body.percentageRemoved).toBeGreaterThanOrEqual(0);
       expect(response.body.percentageRemoved).toBeLessThanOrEqual(100);
+    });
+  });
+
+  describe('GET /api/videos/:id/download - Happy Paths', () => {
+    it('should download completed video file successfully', async () => {
+      // Arrange - Upload, detect silence, and trim video to COMPLETED status
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video to COMPLETED status
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Act - Download video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Response headers
+      expect(response.headers['content-type']).toBe('video/mp4');
+      expect(response.headers['content-disposition']).toContain('attachment');
+      expect(response.headers['content-disposition']).toContain(
+        'processed_test-video.mp4',
+      );
+
+      // Assert - Response body is a buffer
+      expect(Buffer.isBuffer(response.body)).toBe(true);
+      expect(response.body.length).toBeGreaterThan(0);
+    });
+
+    it('should download MOV video with correct Content-Type', async () => {
+      // Arrange - Upload, detect silence, and trim MOV video
+      const movBuffer = createMovBuffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', movBuffer, {
+          filename: 'test-video.mov',
+          contentType: 'video/quicktime',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Act - Download video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Response headers
+      expect(response.headers['content-type']).toBe('video/quicktime');
+      expect(response.headers['content-disposition']).toContain('attachment');
+      expect(response.headers['content-disposition']).toContain(
+        'processed_test-video.mov',
+      );
+    });
+
+    it('should set correct Content-Disposition header with filename', async () => {
+      // Arrange - Upload, detect silence, and trim video
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'my-awesome-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Act - Download video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Content-Disposition header contains original filename
+      expect(response.headers['content-disposition']).toBe(
+        'attachment; filename="processed_my-awesome-video.mp4"',
+      );
+    });
+
+    it('should stream video file without loading into memory', async () => {
+      // Arrange - Upload, detect silence, and trim video
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Act - Download video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Response is successful and contains data
+      expect(response.status).toBe(200);
+      expect(response.body).toBeDefined();
+      expect(Buffer.isBuffer(response.body)).toBe(true);
+    });
+  });
+
+  describe('GET /api/videos/:id/download - Error Scenarios', () => {
+    it('should return 404 when video not found', async () => {
+      // Arrange
+      const nonExistentId = '550e8400-e29b-41d4-a716-446655440000';
+
+      // Act
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${nonExistentId}/download`)
+        .expect(404);
+
+      // Assert - Error message
+      expect(response.body.statusCode).toBe(404);
+      expect(response.body.error).toBe('Video Not Found');
+      expect(response.body.message).toContain(nonExistentId);
+      expect(response.body.hint).toContain('verify the video ID');
+    });
+
+    it('should return 400 when video status is UPLOADED', async () => {
+      // Arrange - Upload video but don't process it
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Act - Try to download unprocessed video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(400);
+
+      // Assert - Error message
+      expect(response.body.statusCode).toBe(400);
+      expect(response.body.error).toBe('Video Not Ready');
+      expect(response.body.message).toContain('not ready for download');
+      expect(response.body.message).toContain('UPLOADED');
+      expect(response.body.message).toContain('COMPLETED');
+      expect(response.body.hint).toContain(
+        'Wait for video processing to complete',
+      );
+    });
+
+    it('should return 400 when video status is ANALYZING', async () => {
+      // Arrange - Upload video and detect silence (status becomes ANALYZING)
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence (changes status to ANALYZING)
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Act - Try to download video in ANALYZING status
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(400);
+
+      // Assert - Error message
+      expect(response.body.statusCode).toBe(400);
+      expect(response.body.error).toBe('Video Not Ready');
+      expect(response.body.message).toContain('not ready for download');
+      expect(response.body.message).toContain('ANALYZING');
+      expect(response.body.message).toContain('COMPLETED');
+    });
+
+    it('should return 400 when video status is FAILED', async () => {
+      // Arrange - Upload video and manually set status to FAILED
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Manually set status to FAILED
+      await dataSource
+        .getRepository(VideoModel)
+        .update({ id: videoId }, { status: VideoStatus.FAILED });
+
+      // Act - Try to download failed video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(400);
+
+      // Assert - Error message
+      expect(response.body.statusCode).toBe(400);
+      expect(response.body.error).toBe('Video Not Ready');
+      expect(response.body.message).toContain('not ready for download');
+      expect(response.body.message).toContain('FAILED');
+    });
+
+    it('should return 500 when video has no processedStoragePath', async () => {
+      // Arrange - Upload video, manually set to COMPLETED but without processedStoragePath
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Manually set status to COMPLETED without processedStoragePath
+      await dataSource.getRepository(VideoModel).update(
+        { id: videoId },
+        {
+          status: VideoStatus.COMPLETED,
+          processedStoragePath: null,
+        },
+      );
+
+      // Act - Try to download video without processed file
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(500);
+
+      // Assert - Error message
+      expect(response.body.statusCode).toBe(500);
+      expect(response.body.error).toBe('File Not Found');
+      expect(response.body.message).toContain('Processed video file path not found');
+      expect(response.body.hint).toContain('may not have been processed correctly');
+    });
+
+    it('should return 500 when file not found on disk', async () => {
+      // Arrange - Upload, detect silence, and trim video
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Manually set invalid processedStoragePath
+      await dataSource.getRepository(VideoModel).update(
+        { id: videoId },
+        {
+          processedStoragePath: '/non-existent-path/video.mp4',
+        },
+      );
+
+      // Act - Try to download video with invalid path
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(500);
+
+      // Assert - Error message
+      expect(response.body.statusCode).toBe(500);
+      expect(response.body.error).toBe('File Access Error');
+      expect(response.body.message).toContain('Failed to access processed video file');
+      expect(response.body.hint).toContain('may have been deleted');
+    });
+
+    it('should return 404 for invalid videoId format', async () => {
+      // Act - Send invalid UUID format
+      const response = await request(app.getHttpServer())
+        .get('/api/videos/invalid-uuid/download')
+        .expect(404);
+
+      // Assert - Error (will be "not found" since invalid UUIDs won't match DB)
+      expect(response.body.statusCode).toBe(404);
+    });
+  });
+
+  describe('GET /api/videos/:id/download - Database Verification', () => {
+    it('should verify video remains in COMPLETED status after download', async () => {
+      // Arrange - Upload, detect silence, and trim video
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Verify status is COMPLETED before download
+      const beforeRecord = await dataSource
+        .getRepository(VideoModel)
+        .findOne({ where: { id: videoId } });
+      expect(beforeRecord?.status).toBe(VideoStatus.COMPLETED);
+
+      // Act - Download video
+      await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Status remains COMPLETED after download
+      const afterRecord = await dataSource
+        .getRepository(VideoModel)
+        .findOne({ where: { id: videoId } });
+
+      expect(afterRecord).toBeDefined();
+      if (afterRecord) {
+        expect(afterRecord.status).toBe(VideoStatus.COMPLETED);
+        expect(afterRecord.processedStoragePath).toBeTruthy();
+      }
+    });
+
+    it('should not modify database record on download', async () => {
+      // Arrange - Upload, detect silence, and trim video
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Get record before download
+      const beforeRecord = await dataSource
+        .getRepository(VideoModel)
+        .findOne({ where: { id: videoId } });
+
+      // Act - Download video
+      await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Record unchanged after download
+      const afterRecord = await dataSource
+        .getRepository(VideoModel)
+        .findOne({ where: { id: videoId } });
+
+      expect(afterRecord).toBeDefined();
+      if (beforeRecord && afterRecord) {
+        expect(afterRecord.id).toBe(beforeRecord.id);
+        expect(afterRecord.status).toBe(beforeRecord.status);
+        expect(afterRecord.processedStoragePath).toBe(
+          beforeRecord.processedStoragePath,
+        );
+        expect(afterRecord.originalFilename).toBe(beforeRecord.originalFilename);
+        expect(afterRecord.format).toBe(beforeRecord.format);
+      }
+    });
+  });
+
+  describe('GET /api/videos/:id/download - Edge Cases', () => {
+    it('should handle filenames with special characters in Content-Disposition', async () => {
+      // Arrange - Upload video with special characters in filename
+      const mp4Buffer = createMp4Buffer();
+      const specialFilename = 'test-video_[2024]_FINAL (1).mp4';
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: specialFilename,
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Act - Download video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Content-Disposition header includes special filename
+      expect(response.headers['content-disposition']).toContain('attachment');
+      expect(response.headers['content-disposition']).toContain(
+        `processed_${specialFilename}`,
+      );
+    });
+
+    it('should handle very long filenames in Content-Disposition', async () => {
+      // Arrange - Upload video with long filename
+      const mp4Buffer = createMp4Buffer();
+      const longFilename = 'a'.repeat(200) + '.mp4';
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: longFilename,
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Act - Download video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Content-Disposition header includes full filename
+      expect(response.headers['content-disposition']).toContain('attachment');
+      expect(response.headers['content-disposition']).toContain(
+        `processed_${longFilename}`,
+      );
+    });
+
+    it('should handle multiple concurrent download requests', async () => {
+      // Arrange - Upload, detect silence, and trim video
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Act - Download video 5 times concurrently
+      const downloadPromises = Array.from({ length: 5 }, () =>
+        request(app.getHttpServer())
+          .get(`/api/videos/${videoId}/download`)
+          .expect(200),
+      );
+
+      const responses = await Promise.all(downloadPromises);
+
+      // Assert - All downloads succeeded
+      expect(responses).toHaveLength(5);
+      responses.forEach((response) => {
+        expect(response.status).toBe(200);
+        expect(response.headers['content-type']).toBe('video/mp4');
+        expect(Buffer.isBuffer(response.body)).toBe(true);
+      });
+
+      // Assert - Database record still intact
+      const dbRecord = await dataSource
+        .getRepository(VideoModel)
+        .findOne({ where: { id: videoId } });
+
+      expect(dbRecord).toBeDefined();
+      if (dbRecord) {
+        expect(dbRecord.status).toBe(VideoStatus.COMPLETED);
+      }
+    });
+
+    it('should correctly map MP4 format to video/mp4 Content-Type', async () => {
+      // Arrange - Upload, detect silence, and trim MP4 video
+      const mp4Buffer = createMp4Buffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', mp4Buffer, {
+          filename: 'test-video.mp4',
+          contentType: 'video/mp4',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Verify format is mp4 in database
+      const dbRecord = await dataSource
+        .getRepository(VideoModel)
+        .findOne({ where: { id: videoId } });
+      expect(dbRecord?.format).toBe('mp4');
+
+      // Act - Download video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Content-Type is video/mp4
+      expect(response.headers['content-type']).toBe('video/mp4');
+    });
+
+    it('should correctly map MOV format to video/quicktime Content-Type', async () => {
+      // Arrange - Upload, detect silence, and trim MOV video
+      const movBuffer = createMovBuffer();
+      const uploadResponse = await request(app.getHttpServer())
+        .post('/api/videos/process')
+        .attach('file', movBuffer, {
+          filename: 'test-video.mov',
+          contentType: 'video/quicktime',
+        })
+        .expect(201);
+
+      const videoId = uploadResponse.body.id;
+
+      // Detect silence
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/detect-silence`)
+        .send({})
+        .expect(200);
+
+      // Trim video
+      await request(app.getHttpServer())
+        .post(`/api/videos/${videoId}/trim`)
+        .expect(200);
+
+      // Verify format is mov in database
+      const dbRecord = await dataSource
+        .getRepository(VideoModel)
+        .findOne({ where: { id: videoId } });
+      expect(dbRecord?.format).toBe('mov');
+
+      // Act - Download video
+      const response = await request(app.getHttpServer())
+        .get(`/api/videos/${videoId}/download`)
+        .expect(200);
+
+      // Assert - Content-Type is video/quicktime
+      expect(response.headers['content-type']).toBe('video/quicktime');
     });
   });
 });

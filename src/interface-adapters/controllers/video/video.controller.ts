@@ -1,6 +1,7 @@
 import {
   Controller,
   Post,
+  Get,
   Param,
   UploadedFile,
   UseInterceptors,
@@ -12,7 +13,10 @@ import {
   HttpCode,
   HttpStatus,
   Body,
+  Res,
+  StreamableFile,
 } from '@nestjs/common';
+import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
@@ -49,6 +53,9 @@ import { UploadVideoResponseDto } from './dto/upload-video.response.dto';
 import { DetectSilenceRequestDto } from './dto/detect-silence.request.dto';
 import { DetectSilenceResponseDto } from './dto/detect-silence.response.dto';
 import { TrimVideoResponseDto } from './dto/trim-video.response.dto';
+import { IVideoRepository } from '../../../domains/core/video/repositories/video.repository.interface';
+import { IStorageService } from '../../../usecases/interfaces/storage.service.interface';
+import { VideoStatus } from '../../../domains/core/video/enums/video-status.enum';
 
 /**
  * Video Controller
@@ -69,6 +76,10 @@ export class VideoController {
     private readonly silenceDetectionUseCase: ISilenceDetectionUseCase,
     @Inject('IVideoTrimmingUseCase')
     private readonly videoTrimmingUseCase: IVideoTrimmingUseCase,
+    @Inject('IVideoRepository')
+    private readonly videoRepository: IVideoRepository,
+    @Inject('IStorageService')
+    private readonly storageService: IStorageService,
   ) {}
 
   /**
@@ -568,5 +579,161 @@ export class VideoController {
         error.message || 'An unexpected error occurred during video trimming.',
       hint: 'Please try again. If the problem persists, contact support.',
     });
+  }
+
+  /**
+   * GET /api/videos/:id/download
+   *
+   * Download processed video file.
+   *
+   * Request:
+   * - Path param: id (video UUID)
+   *
+   * Response:
+   * - 200: Video file streamed as attachment
+   * - 400: Video not in COMPLETED status
+   * - 404: Video not found
+   * - 500: File access error
+   */
+  @Get(':id/download')
+  @ApiOperation({
+    summary: 'Download processed video',
+    description:
+      'Download the processed video file with silent segments removed. Video must be in COMPLETED status.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Video UUID',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Video file streamed successfully',
+    content: {
+      'video/mp4': {
+        schema: {
+          type: 'string',
+          format: 'binary',
+        },
+      },
+      'video/quicktime': {
+        schema: {
+          type: 'string',
+          format: 'binary',
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Video is not in COMPLETED status',
+    schema: {
+      example: {
+        statusCode: 400,
+        error: 'Video Not Ready',
+        message:
+          'Video is not ready for download. Current status: ANALYZING. Expected: COMPLETED',
+        hint: 'Wait for video processing to complete before downloading.',
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: {
+      example: {
+        statusCode: 404,
+        error: 'Video Not Found',
+        message: 'Video not found: 550e8400-e29b-41d4-a716-446655440000',
+        hint: 'Please verify the video ID and ensure the video has been uploaded.',
+      },
+    },
+  })
+  @ApiResponse({
+    status: 500,
+    description: 'File access error',
+    schema: {
+      example: {
+        statusCode: 500,
+        error: 'File Access Error',
+        message: 'Failed to access processed video file',
+        hint: 'The file may have been deleted. Please contact support.',
+      },
+    },
+  })
+  async downloadVideo(
+    @Param('id') videoId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    try {
+      // Find video by ID
+      const video = await this.videoRepository.findById(videoId);
+
+      // Check if video exists
+      if (!video) {
+        throw new NotFoundException({
+          statusCode: 404,
+          error: 'Video Not Found',
+          message: `Video not found: ${videoId}`,
+          hint: 'Please verify the video ID and ensure the video has been uploaded.',
+        });
+      }
+
+      // Check if video is completed
+      if (video.status !== VideoStatus.COMPLETED) {
+        throw new BadRequestException({
+          statusCode: 400,
+          error: 'Video Not Ready',
+          message: `Video is not ready for download. Current status: ${video.status}. Expected: COMPLETED`,
+          hint: 'Wait for video processing to complete before downloading.',
+        });
+      }
+
+      // Check if processedStoragePath exists
+      if (!video.processedStoragePath) {
+        throw new InternalServerErrorException({
+          statusCode: 500,
+          error: 'File Not Found',
+          message: 'Processed video file path not found',
+          hint: 'The video may not have been processed correctly. Please contact support.',
+        });
+      }
+
+      // Get file stream from storage service
+      const fileStream = this.storageService.getFileStream(
+        video.processedStoragePath,
+      );
+
+      // Determine Content-Type based on video format
+      const contentType =
+        video.format.value === 'mp4' ? 'video/mp4' : 'video/quicktime';
+
+      // Set Content-Type header
+      res.set({
+        'Content-Type': contentType,
+        'Content-Disposition': `attachment; filename="processed_${video.originalFilename}"`,
+      });
+
+      // Return streamable file
+      return new StreamableFile(fileStream);
+    } catch (error) {
+      // If error is already an HTTP exception, rethrow it
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException ||
+        error instanceof InternalServerErrorException
+      ) {
+        throw error;
+      }
+
+      // Handle file access errors
+      console.error('Error accessing video file:', error);
+      throw new InternalServerErrorException({
+        statusCode: 500,
+        error: 'File Access Error',
+        message: 'Failed to access processed video file',
+        hint: 'The file may have been deleted. Please contact support.',
+      });
+    }
   }
 }

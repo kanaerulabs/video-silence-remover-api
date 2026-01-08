@@ -78,4 +78,13 @@ export interface IStorageService {
    * @returns Promise resolving when move is complete
    */
   move(sourcePath: string, destinationPath: string): Promise<void>;
+
+  /**
+   * Get readable stream for file
+   *
+   * @param path - Storage path
+   * @returns Readable stream for the file
+   * @throws Error if file not found
+   */
+  getFileStream(path: string): import('stream').Readable;
 }

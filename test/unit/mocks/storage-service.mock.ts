@@ -1,3 +1,4 @@
+import { Readable } from 'stream';
 import { IStorageService } from '../../../src/usecases/interfaces/storage.service.interface';
 
 /**
@@ -60,6 +61,14 @@ export class MockStorageService implements IStorageService {
     }
     this.storage.set(destinationPath, file);
     this.storage.delete(sourcePath);
+  }
+
+  getFileStream(path: string): Readable {
+    const file = this.storage.get(path);
+    if (!file) {
+      throw new Error(`File not found: ${path}`);
+    }
+    return Readable.from(file);
   }
 
   /**

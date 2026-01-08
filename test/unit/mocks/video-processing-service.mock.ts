@@ -14,9 +14,9 @@ export class MockVideoProcessingService implements IVideoProcessingService {
   private metadataMap: Map<string, VideoMetadata> = new Map();
 
   async detectSilence(
-    videoPath: string,
-    thresholdDb: number,
-    minDuration?: number,
+    _videoPath: string,
+    _thresholdDb: number,
+    _minDuration?: number,
   ): Promise<SilentSegment[]> {
     // Mock implementation - returns predefined segments
     return [];
@@ -54,7 +54,7 @@ export class MockVideoProcessingService implements IVideoProcessingService {
     return outputPath;
   }
 
-  async validateVideoFile(videoPath: string): Promise<boolean> {
+  async validateVideoFile(_videoPath: string): Promise<boolean> {
     // Mock implementation - always valid
     return true;
   }

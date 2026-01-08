@@ -65,6 +65,7 @@ export class VideoUploadUseCaseTests {
       getFileSize: jest.fn(),
       copy: jest.fn(),
       move: jest.fn(),
+      getFileStream: jest.fn(),
     };
   }
 
@@ -595,6 +596,7 @@ describe('VideoUploadUseCase', () => {
       getFileSize: jest.fn(),
       copy: jest.fn(),
       move: jest.fn(),
+      getFileStream: jest.fn(),
     };
 
     mockVideoRepository = {

@@ -827,6 +827,7 @@ describe('FFmpegVideoProcessingService - Integration Tests', () => {
       }
 
       // Get initial count of temp files
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
       const tmpDir = require('os').tmpdir();
       const beforeFiles = await fs.readdir(tmpDir);
       const beforeChunkCount = beforeFiles.filter((f) =>

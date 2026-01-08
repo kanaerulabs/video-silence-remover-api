@@ -1,7 +1,6 @@
 import {
   IVideoTrimmingUseCase,
   VideoTrimmingInput,
-  VideoTrimmingOutput,
   VideoNotFoundError,
   VideoNotReadyForTrimmingError,
   NoSilentSegmentsError,
@@ -14,7 +13,6 @@ import { VideoStatus } from '../../../../src/domains/core/video/enums/video-stat
 import { SilentSegment } from '../../../../src/domains/core/video/value-objects/silent-segment.vo';
 import { IVideoRepository } from '../../../../src/domains/core/video/repositories/video.repository.interface';
 import { IVideoProcessingService } from '../../../../src/usecases/interfaces/video-processing.service.interface';
-import { IStorageService } from '../../../../src/usecases/interfaces/storage.service.interface';
 import {
   videoTrimmingUseCase,
   mockVideoRepository,
@@ -44,7 +42,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldTrimVideoSuccessfully(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -266,7 +263,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldThrowVideoTrimmingErrorOnFFmpegFailure(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -310,7 +306,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleSingleSilentSegment(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -353,7 +348,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleManySilentSegments(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange - 50 segments
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -445,7 +439,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleMovFormat(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -488,7 +481,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldCalculatePercentageRemoved(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -547,7 +539,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleSegmentsAtBoundaries(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange - segments at start and end of video
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -594,7 +585,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleVeryShortSegments(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange - segments less than 1 second
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -642,7 +632,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldPreserveOriginalFilename(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -685,7 +674,6 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleLargeVideoFiles(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
-    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange - 500MB file (at limit)
     const videoId = '123e4567-e89b-12d3-a456-426614174000';

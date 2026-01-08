@@ -787,6 +787,7 @@ describe('SilenceDetectionUseCase', () => {
       getFileSize: jest.fn(),
       copy: jest.fn(),
       move: jest.fn(),
+      getFileStream: jest.fn(),
     };
 
     useCase = new SilenceDetectionUseCase(
