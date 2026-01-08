@@ -10,6 +10,7 @@ import {
 } from './silence-detection.usecase.interface';
 import { IVideoRepository } from '../../domains/core/video/repositories/video.repository.interface';
 import { IVideoProcessingService } from '../interfaces/video-processing.service.interface';
+import { IStorageService } from '../interfaces/storage.service.interface';
 import { VideoStatus } from '../../domains/core/video/enums/video-status.enum';
 import { Video } from '../../domains/core/video/entities/video.entity';
 import { SilentSegment } from '../../domains/core/video/value-objects/silent-segment.vo';
@@ -38,6 +39,7 @@ export class SilenceDetectionUseCase implements ISilenceDetectionUseCase {
   constructor(
     private readonly videoRepository: IVideoRepository,
     private readonly videoProcessingService: IVideoProcessingService,
+    private readonly storageService: IStorageService,
   ) {}
 
   /**
@@ -67,32 +69,34 @@ export class SilenceDetectionUseCase implements ISilenceDetectionUseCase {
       throw new VideoFileNotAccessibleError(input.videoId, 'No storage path');
     }
 
-    // STEP 4: Transition to ANALYZING status
+    // STEP 4: Get full filesystem path from storage service
+    const fullVideoPath = this.storageService.getPath(video.storagePath);
+
+    // STEP 5: Transition to ANALYZING status
     video.markAsAnalyzing();
 
     // Persist status change
     await this.videoRepository.update(video);
 
-    // STEP 5: Determine silence threshold
+    // STEP 6: Determine silence threshold
     // Use provided threshold, or fall back to video's stored threshold
     const silenceThreshold = input.silenceThreshold ?? video.silenceThreshold;
     const minSilenceDuration =
       input.minSilenceDuration ??
       SilenceDetectionUseCase.DEFAULT_MIN_SILENCE_DURATION;
 
-    // STEP 6: Run FFmpeg silence detection
+    // STEP 7: Run FFmpeg silence detection
     let detectedSegments: SilentSegment[];
     let videoMetadata: { duration: number };
 
     try {
       // Get video metadata for duration
-      videoMetadata = await this.videoProcessingService.getMetadata(
-        video.storagePath,
-      );
+      videoMetadata =
+        await this.videoProcessingService.getMetadata(fullVideoPath);
 
       // Detect silence
       detectedSegments = await this.videoProcessingService.detectSilence(
-        video.storagePath,
+        fullVideoPath,
         silenceThreshold,
         minSilenceDuration,
       );

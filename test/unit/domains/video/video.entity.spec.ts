@@ -1,7 +1,7 @@
-import { Video } from '../entities/video.entity';
-import { VideoFormat } from '../value-objects/video-format.vo';
-import { SilentSegment } from '../value-objects/silent-segment.vo';
-import { VideoStatus } from '../enums/video-status.enum';
+import { Video } from '../../../../src/domains/core/video/entities/video.entity';
+import { VideoFormat } from '../../../../src/domains/core/video/value-objects/video-format.vo';
+import { SilentSegment } from '../../../../src/domains/core/video/value-objects/silent-segment.vo';
+import { VideoStatus } from '../../../../src/domains/core/video/enums/video-status.enum';
 
 describe('Video Entity', () => {
   describe('create() factory method', () => {

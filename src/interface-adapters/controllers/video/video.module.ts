@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { VideoController } from './video.controller';
 import { VideoUploadUseCase } from '../../../usecases/video-upload/video-upload.usecase';
 import { SilenceDetectionUseCase } from '../../../usecases/silence-detection/silence-detection.usecase';
+import { VideoTrimmingUseCase } from '../../../usecases/video-trimming/video-trimming.usecase';
 import { VideoRepository } from '../../repositories/video/video.repository';
 import { VideoModel } from '../../repositories/video/models/video.model';
 import { StorageModule } from '../../services/storage/storage.module';
@@ -15,12 +16,13 @@ import { VideoProcessingModule } from '../../services/video-processing/video-pro
  * - VideoController: Handles HTTP requests
  * - VideoUploadUseCase: Video upload business logic
  * - SilenceDetectionUseCase: Silence detection business logic
+ * - VideoTrimmingUseCase: Video trimming business logic
  * - VideoRepository: Data persistence
  * - StorageModule: File storage operations
  * - VideoProcessingModule: FFmpeg video processing
  *
  * Dependency Injection Wiring:
- * - Controller injects IVideoUploadUseCase, ISilenceDetectionUseCase
+ * - Controller injects IVideoUploadUseCase, ISilenceDetectionUseCase, IVideoTrimmingUseCase
  * - Use cases inject IVideoRepository, IStorageService, IVideoProcessingService
  * - Implementations provided by this module
  */
@@ -57,15 +59,38 @@ import { VideoProcessingModule } from '../../services/video-processing/video-pro
       useFactory: (
         videoRepository: VideoRepository,
         videoProcessingService: any,
+        storageService: any,
       ) => {
         return new SilenceDetectionUseCase(
           videoRepository,
           videoProcessingService,
+          storageService,
         );
       },
-      inject: [VideoRepository, 'IVideoProcessingService'],
+      inject: [VideoRepository, 'IVideoProcessingService', 'IStorageService'],
+    },
+
+    // Video trimming use case - factory creates instance with correct dependencies
+    {
+      provide: 'IVideoTrimmingUseCase',
+      useFactory: (
+        videoRepository: VideoRepository,
+        videoProcessingService: any,
+        storageService: any,
+      ) => {
+        return new VideoTrimmingUseCase(
+          videoRepository,
+          videoProcessingService,
+          storageService,
+        );
+      },
+      inject: [VideoRepository, 'IVideoProcessingService', 'IStorageService'],
     },
   ],
-  exports: ['IVideoUploadUseCase', 'ISilenceDetectionUseCase'],
+  exports: [
+    'IVideoUploadUseCase',
+    'ISilenceDetectionUseCase',
+    'IVideoTrimmingUseCase',
+  ],
 })
 export class VideoModule {}

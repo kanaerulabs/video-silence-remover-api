@@ -36,10 +36,19 @@ import {
   SilenceDetectionError,
   VideoFileNotAccessibleError,
 } from '../../../usecases/silence-detection/silence-detection.usecase.interface';
+import {
+  IVideoTrimmingUseCase,
+  VideoNotFoundError as VideoNotFoundForTrimmingError,
+  VideoNotReadyForTrimmingError,
+  NoSilentSegmentsError,
+  VideoFileNotAccessibleError as VideoFileNotAccessibleForTrimmingError,
+  VideoTrimmingError,
+} from '../../../usecases/video-trimming/video-trimming.usecase.interface';
 import { UploadVideoRequestDto } from './dto/upload-video.request.dto';
 import { UploadVideoResponseDto } from './dto/upload-video.response.dto';
 import { DetectSilenceRequestDto } from './dto/detect-silence.request.dto';
 import { DetectSilenceResponseDto } from './dto/detect-silence.response.dto';
+import { TrimVideoResponseDto } from './dto/trim-video.response.dto';
 
 /**
  * Video Controller
@@ -58,6 +67,8 @@ export class VideoController {
     private readonly videoUploadUseCase: IVideoUploadUseCase,
     @Inject('ISilenceDetectionUseCase')
     private readonly silenceDetectionUseCase: ISilenceDetectionUseCase,
+    @Inject('IVideoTrimmingUseCase')
+    private readonly videoTrimmingUseCase: IVideoTrimmingUseCase,
   ) {}
 
   /**
@@ -235,8 +246,13 @@ export class VideoController {
 
     // Storage error → 500 Internal Server Error
     if (error instanceof StorageUploadError) {
-      const originalMessage = error.originalError?.message || 'Unknown storage error';
-      console.error('Storage upload error:', error.message, error.originalError);
+      const originalMessage =
+        error.originalError?.message || 'Unknown storage error';
+      console.error(
+        'Storage upload error:',
+        error.message,
+        error.originalError,
+      );
       throw new BadRequestException({
         statusCode: 500,
         error: 'Storage Upload Failed',
@@ -250,7 +266,8 @@ export class VideoController {
     throw new BadRequestException({
       statusCode: 500,
       error: 'Upload Failed',
-      message: error.message || 'An unexpected error occurred during video upload.',
+      message:
+        error.message || 'An unexpected error occurred during video upload.',
       hint: 'Please check your file and try again. If the problem persists, contact support.',
     });
   }
@@ -295,7 +312,8 @@ export class VideoController {
       example: {
         statusCode: 400,
         error: 'Video Not Ready',
-        message: 'Video is not ready for silence detection. Current status: ANALYZING. Expected: UPLOADED',
+        message:
+          'Video is not ready for silence detection. Current status: ANALYZING. Expected: UPLOADED',
         hint: 'Wait for previous processing to complete or upload a new video.',
       },
     },
@@ -378,7 +396,11 @@ export class VideoController {
 
     // Silence detection error → 500 Internal Server Error
     if (error instanceof SilenceDetectionError) {
-      console.error('Silence detection error:', error.message, error.originalError);
+      console.error(
+        'Silence detection error:',
+        error.message,
+        error.originalError,
+      );
       throw new InternalServerErrorException({
         statusCode: 500,
         error: 'Silence Detection Failed',
@@ -392,7 +414,158 @@ export class VideoController {
     throw new InternalServerErrorException({
       statusCode: 500,
       error: 'Detection Failed',
-      message: error.message || 'An unexpected error occurred during silence detection.',
+      message:
+        error.message ||
+        'An unexpected error occurred during silence detection.',
+      hint: 'Please try again. If the problem persists, contact support.',
+    });
+  }
+
+  /**
+   * POST /api/videos/:id/trim
+   *
+   * Trim video by removing detected silent segments.
+   *
+   * Request:
+   * - Path param: id (video UUID)
+   *
+   * Response:
+   * - 200: Video trimmed successfully, returns processed video metadata
+   * - 400: Video not ready for trimming or no silent segments
+   * - 404: Video not found
+   * - 500: Video file not accessible or trimming failed
+   */
+  @Post(':id/trim')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Trim video by removing silent segments',
+    description:
+      'Remove all detected silent segments from the video. Video must be in ANALYZING status with detected segments.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Video UUID',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Video trimmed successfully',
+    type: TrimVideoResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Video is not ready for trimming or has no silent segments to remove',
+    schema: {
+      example: {
+        statusCode: 400,
+        error: 'Video Not Ready',
+        message:
+          'Video 550e8400-e29b-41d4-a716-446655440000 is not ready for trimming. Current status: UPLOADED. Expected: ANALYZING',
+        hint: 'Run silence detection first to detect segments to remove.',
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: {
+      example: {
+        statusCode: 404,
+        error: 'Video Not Found',
+        message: 'Video not found: 550e8400-e29b-41d4-a716-446655440000',
+        hint: 'Please verify the video ID and ensure the video has been uploaded.',
+      },
+    },
+  })
+  @ApiResponse({
+    status: 500,
+    description: 'Video file not accessible or trimming failed',
+    schema: {
+      example: {
+        statusCode: 500,
+        error: 'Video Trimming Failed',
+        message: 'Failed to trim video',
+        hint: 'The video file may be corrupted. Try re-uploading the video.',
+      },
+    },
+  })
+  async trimVideo(@Param('id') videoId: string): Promise<TrimVideoResponseDto> {
+    try {
+      const result = await this.videoTrimmingUseCase.execute({ videoId });
+      return result;
+    } catch (error) {
+      this.handleVideoTrimmingError(error);
+    }
+  }
+
+  /**
+   * Map video trimming errors to HTTP exceptions
+   */
+  private handleVideoTrimmingError(error: any): never {
+    // Video not found → 404 Not Found
+    if (error instanceof VideoNotFoundForTrimmingError) {
+      throw new NotFoundException({
+        statusCode: 404,
+        error: 'Video Not Found',
+        message: error.message,
+        hint: 'Please verify the video ID and ensure the video has been uploaded.',
+      });
+    }
+
+    // Video not ready for trimming → 400 Bad Request
+    if (error instanceof VideoNotReadyForTrimmingError) {
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Video Not Ready',
+        message: error.message,
+        hint: 'Run silence detection first to detect segments to remove.',
+      });
+    }
+
+    // No silent segments → 400 Bad Request
+    if (error instanceof NoSilentSegmentsError) {
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'No Silent Segments',
+        message: error.message,
+        hint: 'Run silence detection first to detect segments to remove.',
+      });
+    }
+
+    // Video file not accessible → 500 Internal Server Error
+    if (error instanceof VideoFileNotAccessibleForTrimmingError) {
+      console.error('Video file not accessible:', error.message);
+      throw new InternalServerErrorException({
+        statusCode: 500,
+        error: 'Video File Not Accessible',
+        message: error.message,
+        hint: 'The video file may have been deleted. Please re-upload the video.',
+      });
+    }
+
+    // Video trimming error → 500 Internal Server Error
+    if (error instanceof VideoTrimmingError) {
+      console.error(
+        'Video trimming error:',
+        error.message,
+        error.originalError,
+      );
+      throw new InternalServerErrorException({
+        statusCode: 500,
+        error: 'Video Trimming Failed',
+        message: error.message,
+        hint: 'The video file may be corrupted. Try re-uploading the video.',
+      });
+    }
+
+    // Unknown error → 500 Internal Server Error
+    console.error('Unexpected error during video trimming:', error);
+    throw new InternalServerErrorException({
+      statusCode: 500,
+      error: 'Trimming Failed',
+      message:
+        error.message || 'An unexpected error occurred during video trimming.',
       hint: 'Please try again. If the problem persists, contact support.',
     });
   }

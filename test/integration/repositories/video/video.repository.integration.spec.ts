@@ -1,10 +1,10 @@
 import { DataSource } from 'typeorm';
-import { VideoRepository } from '../video.repository';
-import { VideoModel } from '../models/video.model';
-import { Video } from '../../../../domains/core/video/entities/video.entity';
-import { VideoFormat } from '../../../../domains/core/video/value-objects/video-format.vo';
-import { SilentSegment } from '../../../../domains/core/video/value-objects/silent-segment.vo';
-import { VideoStatus } from '../../../../domains/core/video/enums/video-status.enum';
+import { VideoRepository } from '../../../../src/interface-adapters/repositories/video/video.repository';
+import { VideoModel } from '../../../../src/interface-adapters/repositories/video/models/video.model';
+import { Video } from '../../../../src/domains/core/video/entities/video.entity';
+import { VideoFormat } from '../../../../src/domains/core/video/value-objects/video-format.vo';
+import { SilentSegment } from '../../../../src/domains/core/video/value-objects/silent-segment.vo';
+import { VideoStatus } from '../../../../src/domains/core/video/enums/video-status.enum';
 
 /**
  * VideoRepository Integration Tests

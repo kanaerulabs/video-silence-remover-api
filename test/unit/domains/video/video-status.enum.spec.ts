@@ -1,4 +1,4 @@
-import { VideoStatus } from '../enums/video-status.enum';
+import { VideoStatus } from '../../../../src/domains/core/video/enums/video-status.enum';
 
 describe('VideoStatus Enum', () => {
   describe('Enum Values', () => {

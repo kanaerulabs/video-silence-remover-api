@@ -1,4 +1,4 @@
-import { VideoFormat } from '../value-objects/video-format.vo';
+import { VideoFormat } from '../../../../src/domains/core/video/value-objects/video-format.vo';
 
 describe('VideoFormat Value Object', () => {
   describe('create() factory method', () => {

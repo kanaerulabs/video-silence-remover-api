@@ -6,8 +6,10 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 
-// Load .env file for tests
-const envFile = resolve(__dirname, '.env');
+// Load .env.test file for tests (fallback to .env if not found)
+import { existsSync } from 'fs';
+const envTestFile = resolve(__dirname, '.env.test');
+const envFile = existsSync(envTestFile) ? envTestFile : resolve(__dirname, '.env');
 try {
   const envContent = readFileSync(envFile, 'utf8');
   envContent.split('\n').forEach(line => {

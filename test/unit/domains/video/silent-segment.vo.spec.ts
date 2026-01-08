@@ -1,4 +1,4 @@
-import { SilentSegment } from '../value-objects/silent-segment.vo';
+import { SilentSegment } from '../../../../src/domains/core/video/value-objects/silent-segment.vo';
 
 describe('SilentSegment Value Object', () => {
   describe('create() factory method', () => {

@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import ffmpeg from 'fluent-ffmpeg';
 import * as fs from 'fs/promises';
+import * as path from 'path';
+import * as os from 'os';
+import { randomUUID } from 'crypto';
 import {
   IVideoProcessingService,
   VideoMetadata,
@@ -25,6 +28,10 @@ import { SilentSegment } from '../../../domains/core/video/value-objects/silent-
 export class FFmpegVideoProcessingService implements IVideoProcessingService {
   // Default minimum silence duration in seconds
   private static readonly DEFAULT_MIN_SILENCE_DURATION = 0.5;
+
+  // Maximum segments to process in a single FFmpeg operation
+  // Prevents OOM kills by limiting memory usage
+  private static readonly CHUNK_SIZE = 10;
 
   /**
    * Detect silent segments in video's audio track
@@ -57,7 +64,6 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
     return new Promise((resolve, reject) => {
       const segments: SilentSegment[] = [];
       let currentStart: number | null = null;
-      let stderrOutput = '';
 
       // Build FFmpeg command for silence detection
       // -af silencedetect: Apply silence detection audio filter
@@ -71,8 +77,6 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
 
       // Capture stderr output (FFmpeg outputs filter results to stderr)
       command.on('stderr', (stderrLine: string) => {
-        stderrOutput += stderrLine + '\n';
-
         // Parse silence_start events
         // Format: [silencedetect @ ...] silence_start: 1.234
         const startMatch = stderrLine.match(/silence_start:\s*([\d.]+)/);
@@ -107,9 +111,7 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
       });
 
       command.on('error', (err: Error) => {
-        reject(
-          new Error(`FFmpeg silence detection failed: ${err.message}`),
-        );
+        reject(new Error(`FFmpeg silence detection failed: ${err.message}`));
       });
 
       command.on('end', () => {
@@ -128,6 +130,9 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
    * Uses FFmpeg complex filter to:
    * 1. Split video into non-silent segments
    * 2. Concatenate segments together
+   *
+   * For videos with many segments (>CHUNK_SIZE), uses chunked processing
+   * to prevent OOM kills by limiting memory usage.
    *
    * @param videoPath - Path to input video file
    * @param segments - Silent segments to remove
@@ -198,6 +203,27 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
       throw new Error('All content would be removed - aborting');
     }
 
+    // Use fast path for small segment counts, chunked processing for large
+    if (keepSegments.length <= FFmpegVideoProcessingService.CHUNK_SIZE) {
+      return this.processSingleChunk(videoPath, keepSegments, outputPath);
+    } else {
+      return this.processChunkedSegments(videoPath, keepSegments, outputPath);
+    }
+  }
+
+  /**
+   * Process all segments in a single FFmpeg operation (fast path)
+   *
+   * @param videoPath - Path to input video file
+   * @param keepSegments - Segments to keep
+   * @param outputPath - Path for output video file
+   * @returns Promise resolving to output file path
+   */
+  private processSingleChunk(
+    videoPath: string,
+    keepSegments: Array<{ start: number; end: number }>,
+    outputPath: string,
+  ): Promise<string> {
     return new Promise((resolve, reject) => {
       // Build complex filter for trimming and concatenating
       // For each segment: trim video and audio, then concatenate
@@ -237,6 +263,210 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
 
       command.run();
     });
+  }
+
+  /**
+   * Process segments in chunks to prevent OOM kills
+   *
+   * Strategy:
+   * 1. Split keepSegments into chunks of CHUNK_SIZE
+   * 2. Process each chunk separately, writing to intermediate files
+   * 3. Concatenate all intermediate files using FFmpeg concat demuxer
+   * 4. Clean up intermediate files
+   *
+   * @param videoPath - Path to input video file
+   * @param keepSegments - Segments to keep
+   * @param outputPath - Path for output video file
+   * @returns Promise resolving to output file path
+   */
+  private async processChunkedSegments(
+    videoPath: string,
+    keepSegments: Array<{ start: number; end: number }>,
+    outputPath: string,
+  ): Promise<string> {
+    const tempDir = path.join(os.tmpdir(), `ffmpeg-chunks-${randomUUID()}`);
+    const chunkFiles: string[] = [];
+
+    try {
+      // Create temp directory
+      await fs.mkdir(tempDir, { recursive: true });
+
+      // Split segments into chunks
+      const chunks = this.chunkArray(
+        keepSegments,
+        FFmpegVideoProcessingService.CHUNK_SIZE,
+      );
+
+      // Process each chunk
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
+        const chunkFile = path.join(tempDir, `chunk_${i}.mp4`);
+        await this.processChunk(videoPath, chunk, chunkFile, i);
+        chunkFiles.push(chunkFile);
+      }
+
+      // Concatenate all chunk files
+      if (chunkFiles.length === 1) {
+        // Single chunk: just copy the file
+        await fs.copyFile(chunkFiles[0], outputPath);
+      } else {
+        // Multiple chunks: use concat demuxer
+        await this.concatenateFiles(chunkFiles, outputPath);
+      }
+
+      return outputPath;
+    } finally {
+      // Clean up temp directory and all intermediate files
+      await this.cleanupFiles(chunkFiles);
+      try {
+        await fs.rmdir(tempDir);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+
+  /**
+   * Split array into chunks of specified size
+   *
+   * @param array - Array to split
+   * @param size - Chunk size
+   * @returns Array of chunks
+   */
+  private chunkArray<T>(array: T[], size: number): T[][] {
+    const chunks: T[][] = [];
+    for (let i = 0; i < array.length; i += size) {
+      chunks.push(array.slice(i, i + size));
+    }
+    return chunks;
+  }
+
+  /**
+   * Process a single chunk of segments
+   *
+   * @param videoPath - Path to input video file
+   * @param segments - Segments in this chunk
+   * @param outputPath - Path for chunk output file
+   * @param chunkIndex - Index of this chunk (for labeling)
+   * @returns Promise resolving when chunk is processed
+   */
+  private processChunk(
+    videoPath: string,
+    segments: Array<{ start: number; end: number }>,
+    outputPath: string,
+    chunkIndex: number,
+  ): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const filterParts: string[] = [];
+      const concatInputs: string[] = [];
+
+      segments.forEach((seg, index) => {
+        // Trim video
+        filterParts.push(
+          `[0:v]trim=start=${seg.start}:end=${seg.end},setpts=PTS-STARTPTS[v${index}]`,
+        );
+        // Trim audio
+        filterParts.push(
+          `[0:a]atrim=start=${seg.start}:end=${seg.end},asetpts=PTS-STARTPTS[a${index}]`,
+        );
+        concatInputs.push(`[v${index}][a${index}]`);
+      });
+
+      // Concatenate segments in this chunk
+      const concatFilter = `${concatInputs.join('')}concat=n=${segments.length}:v=1:a=1[outv][outa]`;
+      filterParts.push(concatFilter);
+
+      const complexFilter = filterParts.join(';');
+
+      const command = ffmpeg(videoPath)
+        .complexFilter(complexFilter)
+        .outputOptions(['-map', '[outv]', '-map', '[outa]'])
+        .output(outputPath);
+
+      command.on('error', (err: Error) => {
+        reject(
+          new Error(
+            `FFmpeg chunk ${chunkIndex} processing failed: ${err.message}`,
+          ),
+        );
+      });
+
+      command.on('end', () => {
+        resolve();
+      });
+
+      command.run();
+    });
+  }
+
+  /**
+   * Concatenate multiple video files using FFmpeg concat demuxer
+   *
+   * @param filePaths - Paths to files to concatenate
+   * @param outputPath - Path for concatenated output
+   * @returns Promise resolving when concatenation is complete
+   */
+  private async concatenateFiles(
+    filePaths: string[],
+    outputPath: string,
+  ): Promise<void> {
+    // Create concat list file
+    const concatListPath = path.join(
+      os.tmpdir(),
+      `concat-list-${randomUUID()}.txt`,
+    );
+
+    try {
+      // Write concat list file
+      // Format: file '/path/to/file1.mp4'
+      const concatList = filePaths
+        .map((filePath) => `file '${filePath}'`)
+        .join('\n');
+      await fs.writeFile(concatListPath, concatList, 'utf-8');
+
+      // Run FFmpeg concat demuxer
+      await new Promise<void>((resolve, reject) => {
+        const command = ffmpeg()
+          .input(concatListPath)
+          .inputOptions(['-f', 'concat', '-safe', '0'])
+          .outputOptions(['-c', 'copy'])
+          .output(outputPath);
+
+        command.on('error', (err: Error) => {
+          reject(new Error(`FFmpeg concatenation failed: ${err.message}`));
+        });
+
+        command.on('end', () => {
+          resolve();
+        });
+
+        command.run();
+      });
+    } finally {
+      // Clean up concat list file
+      try {
+        await fs.unlink(concatListPath);
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+
+  /**
+   * Clean up temporary files
+   *
+   * @param filePaths - Paths to files to delete
+   */
+  private async cleanupFiles(filePaths: string[]): Promise<void> {
+    await Promise.allSettled(
+      filePaths.map(async (filePath) => {
+        try {
+          await fs.unlink(filePath);
+        } catch {
+          // Ignore errors - file may not exist
+        }
+      }),
+    );
   }
 
   /**

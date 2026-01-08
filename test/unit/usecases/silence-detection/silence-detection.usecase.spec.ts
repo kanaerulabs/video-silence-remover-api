@@ -24,14 +24,14 @@ import {
   VideoNotReadyError,
   SilenceDetectionError,
   VideoFileNotAccessibleError,
-} from '../silence-detection.usecase.interface';
-import { SilenceDetectionUseCase } from '../silence-detection.usecase';
-import { IVideoRepository } from '../../../domains/core/video/repositories/video.repository.interface';
-import { IVideoProcessingService } from '../../interfaces/video-processing.service.interface';
-import { Video } from '../../../domains/core/video/entities/video.entity';
-import { VideoFormat } from '../../../domains/core/video/value-objects/video-format.vo';
-import { VideoStatus } from '../../../domains/core/video/enums/video-status.enum';
-import { SilentSegment } from '../../../domains/core/video/value-objects/silent-segment.vo';
+} from '../../../../src/usecases/silence-detection/silence-detection.usecase.interface';
+import { SilenceDetectionUseCase } from '../../../../src/usecases/silence-detection/silence-detection.usecase';
+import { IVideoRepository } from '../../../../src/domains/core/video/repositories/video.repository.interface';
+import { IVideoProcessingService } from '../../../../src/usecases/interfaces/video-processing.service.interface';
+import { Video } from '../../../../src/domains/core/video/entities/video.entity';
+import { VideoFormat } from '../../../../src/domains/core/video/value-objects/video-format.vo';
+import { VideoStatus } from '../../../../src/domains/core/video/enums/video-status.enum';
+import { SilentSegment } from '../../../../src/domains/core/video/value-objects/silent-segment.vo';
 
 /**
  * Test harness for SilenceDetectionUseCase
@@ -107,9 +107,7 @@ export class SilenceDetectionUseCaseTests {
     return {
       save: jest.fn(),
       findById: jest.fn().mockResolvedValue(video),
-      update: jest
-        .fn()
-        .mockImplementation((v: Video) => Promise.resolve(v)),
+      update: jest.fn().mockImplementation((v: Video) => Promise.resolve(v)),
       delete: jest.fn(),
       findByStatus: jest.fn(),
       findByDateRange: jest.fn(),
@@ -776,9 +774,25 @@ describe('SilenceDetectionUseCase', () => {
       validateVideoFile: jest.fn(),
     };
 
+    const mockStorageService = {
+      upload: jest.fn(),
+      download: jest.fn(),
+      delete: jest.fn(),
+      getPath: jest
+        .fn()
+        .mockImplementation(
+          (filename: string) => `/usr/src/app/uploads/${filename}`,
+        ),
+      exists: jest.fn(),
+      getFileSize: jest.fn(),
+      copy: jest.fn(),
+      move: jest.fn(),
+    };
+
     useCase = new SilenceDetectionUseCase(
       mockVideoRepository,
       mockVideoProcessingService,
+      mockStorageService,
     );
 
     tests = new SilenceDetectionUseCaseTests(useCase);

@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsNumber, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -34,7 +34,9 @@ export class DetectSilenceRequestDto {
   })
   @IsOptional()
   @IsNumber()
-  @Min(0.1, { message: 'Minimum silence duration must be at least 0.1 seconds' })
+  @Min(0.1, {
+    message: 'Minimum silence duration must be at least 0.1 seconds',
+  })
   @Max(10, { message: 'Minimum silence duration must be at most 10 seconds' })
   @Type(() => Number)
   minSilenceDuration?: number;

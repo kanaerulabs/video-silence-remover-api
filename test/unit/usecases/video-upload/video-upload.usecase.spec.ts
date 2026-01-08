@@ -20,11 +20,11 @@ import {
   FileSizeExceededError,
   EmptyFileError,
   StorageUploadError,
-} from '../video-upload.usecase.interface';
-import { VideoUploadUseCase } from '../video-upload.usecase';
-import { IVideoRepository } from '../../../domains/core/video/repositories/video.repository.interface';
-import { IStorageService } from '../../interfaces/storage.service.interface';
-import { Video } from '../../../domains/core/video/entities/video.entity';
+} from '../../../../src/usecases/video-upload/video-upload.usecase.interface';
+import { VideoUploadUseCase } from '../../../../src/usecases/video-upload/video-upload.usecase';
+import { IVideoRepository } from '../../../../src/domains/core/video/repositories/video.repository.interface';
+import { IStorageService } from '../../../../src/usecases/interfaces/storage.service.interface';
+import { Video } from '../../../../src/domains/core/video/entities/video.entity';
 
 /**
  * Test harness for VideoUploadUseCase
