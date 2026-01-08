@@ -190,31 +190,53 @@ export class VideoController {
   private handleError(error: any): never {
     // Invalid format error → 400 Bad Request
     if (error instanceof InvalidVideoFormatError) {
-      throw new BadRequestException(error.message);
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Invalid Video Format',
+        message: error.message,
+        hint: 'Only MP4 (.mp4) and MOV (.mov) video formats are supported.',
+      });
     }
 
     // File too large → 413 Payload Too Large
     if (error instanceof FileSizeExceededError) {
-      throw new PayloadTooLargeException(error.message);
+      throw new PayloadTooLargeException({
+        statusCode: 413,
+        error: 'File Too Large',
+        message: error.message,
+        hint: 'Maximum file size is 500MB. Please compress your video or split it into smaller parts.',
+      });
     }
 
     // Empty file → 400 Bad Request
     if (error instanceof EmptyFileError) {
-      throw new BadRequestException(error.message);
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Empty File',
+        message: error.message,
+        hint: 'The uploaded file has no content. Please select a valid video file.',
+      });
     }
 
     // Storage error → 500 Internal Server Error
     if (error instanceof StorageUploadError) {
+      const originalMessage = error.originalError?.message || 'Unknown storage error';
       console.error('Storage upload error:', error.message, error.originalError);
-      throw new BadRequestException(
-        `Failed to upload file to storage: ${error.originalError?.message || error.message}`,
-      );
+      throw new BadRequestException({
+        statusCode: 500,
+        error: 'Storage Upload Failed',
+        message: `Failed to save video file: ${originalMessage}`,
+        hint: 'This is a server-side issue. Please try again or contact support if the problem persists.',
+      });
     }
 
     // Unknown error → 500 Internal Server Error
     console.error('Unexpected error during video upload:', error);
-    throw new BadRequestException(
-      error.message || 'An unexpected error occurred during video upload.',
-    );
+    throw new BadRequestException({
+      statusCode: 500,
+      error: 'Upload Failed',
+      message: error.message || 'An unexpected error occurred during video upload.',
+      hint: 'Please check your file and try again. If the problem persists, contact support.',
+    });
   }
 }
