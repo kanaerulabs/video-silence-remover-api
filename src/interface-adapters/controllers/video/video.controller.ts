@@ -1,10 +1,13 @@
 import {
   Controller,
   Post,
+  Param,
   UploadedFile,
   UseInterceptors,
   BadRequestException,
   PayloadTooLargeException,
+  NotFoundException,
+  InternalServerErrorException,
   Inject,
   HttpCode,
   HttpStatus,
@@ -17,6 +20,7 @@ import {
   ApiResponse,
   ApiConsumes,
   ApiBody,
+  ApiParam,
 } from '@nestjs/swagger';
 import { IVideoUploadUseCase } from '../../../usecases/video-upload/video-upload.usecase.interface';
 import {
@@ -25,8 +29,17 @@ import {
   EmptyFileError,
   StorageUploadError,
 } from '../../../usecases/video-upload/video-upload.usecase.interface';
+import {
+  ISilenceDetectionUseCase,
+  VideoNotFoundError,
+  VideoNotReadyError,
+  SilenceDetectionError,
+  VideoFileNotAccessibleError,
+} from '../../../usecases/silence-detection/silence-detection.usecase.interface';
 import { UploadVideoRequestDto } from './dto/upload-video.request.dto';
 import { UploadVideoResponseDto } from './dto/upload-video.response.dto';
+import { DetectSilenceRequestDto } from './dto/detect-silence.request.dto';
+import { DetectSilenceResponseDto } from './dto/detect-silence.response.dto';
 
 /**
  * Video Controller
@@ -43,6 +56,8 @@ export class VideoController {
   constructor(
     @Inject('IVideoUploadUseCase')
     private readonly videoUploadUseCase: IVideoUploadUseCase,
+    @Inject('ISilenceDetectionUseCase')
+    private readonly silenceDetectionUseCase: ISilenceDetectionUseCase,
   ) {}
 
   /**
@@ -237,6 +252,148 @@ export class VideoController {
       error: 'Upload Failed',
       message: error.message || 'An unexpected error occurred during video upload.',
       hint: 'Please check your file and try again. If the problem persists, contact support.',
+    });
+  }
+
+  /**
+   * POST /api/videos/:id/detect-silence
+   *
+   * Detect silent segments in an uploaded video's audio track.
+   *
+   * Request:
+   * - Path param: id (video UUID)
+   * - Body: optional silenceThreshold and minSilenceDuration
+   *
+   * Response:
+   * - 200: Silence detection completed, returns detected segments
+   * - 400: Video not in correct state for detection
+   * - 404: Video not found
+   * - 500: FFmpeg processing error
+   */
+  @Post(':id/detect-silence')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Detect silent segments in video',
+    description:
+      'Analyze the audio track of an uploaded video to detect silent segments. Returns timestamps and duration of each silent segment.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Video UUID',
+    example: '550e8400-e29b-41d4-a716-446655440000',
+  })
+  @ApiBody({ type: DetectSilenceRequestDto, required: false })
+  @ApiResponse({
+    status: 200,
+    description: 'Silence detection completed successfully',
+    type: DetectSilenceResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Video is not in correct state (must be UPLOADED)',
+    schema: {
+      example: {
+        statusCode: 400,
+        error: 'Video Not Ready',
+        message: 'Video is not ready for silence detection. Current status: ANALYZING. Expected: UPLOADED',
+        hint: 'Wait for previous processing to complete or upload a new video.',
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found',
+    schema: {
+      example: {
+        statusCode: 404,
+        error: 'Video Not Found',
+        message: 'Video not found: 550e8400-e29b-41d4-a716-446655440000',
+        hint: 'Please verify the video ID and ensure the video has been uploaded.',
+      },
+    },
+  })
+  @ApiResponse({
+    status: 500,
+    description: 'FFmpeg processing error',
+    schema: {
+      example: {
+        statusCode: 500,
+        error: 'Silence Detection Failed',
+        message: 'Failed to detect silence in video',
+        hint: 'The video file may be corrupted or incompatible. Try re-uploading.',
+      },
+    },
+  })
+  async detectSilence(
+    @Param('id') videoId: string,
+    @Body() body: DetectSilenceRequestDto,
+  ): Promise<DetectSilenceResponseDto> {
+    try {
+      const result = await this.silenceDetectionUseCase.execute({
+        videoId,
+        silenceThreshold: body.silenceThreshold,
+        minSilenceDuration: body.minSilenceDuration,
+      });
+
+      return result;
+    } catch (error) {
+      this.handleSilenceDetectionError(error);
+    }
+  }
+
+  /**
+   * Map silence detection errors to HTTP exceptions
+   */
+  private handleSilenceDetectionError(error: any): never {
+    // Video not found → 404 Not Found
+    if (error instanceof VideoNotFoundError) {
+      throw new NotFoundException({
+        statusCode: 404,
+        error: 'Video Not Found',
+        message: error.message,
+        hint: 'Please verify the video ID and ensure the video has been uploaded.',
+      });
+    }
+
+    // Video not ready → 400 Bad Request
+    if (error instanceof VideoNotReadyError) {
+      throw new BadRequestException({
+        statusCode: 400,
+        error: 'Video Not Ready',
+        message: error.message,
+        hint: 'Wait for previous processing to complete or upload a new video.',
+      });
+    }
+
+    // Video file not accessible → 500 Internal Server Error
+    if (error instanceof VideoFileNotAccessibleError) {
+      console.error('Video file not accessible:', error.message);
+      throw new InternalServerErrorException({
+        statusCode: 500,
+        error: 'Video File Not Accessible',
+        message: error.message,
+        hint: 'The video file may have been deleted. Please re-upload the video.',
+      });
+    }
+
+    // Silence detection error → 500 Internal Server Error
+    if (error instanceof SilenceDetectionError) {
+      console.error('Silence detection error:', error.message, error.originalError);
+      throw new InternalServerErrorException({
+        statusCode: 500,
+        error: 'Silence Detection Failed',
+        message: error.message,
+        hint: 'The video file may be corrupted or incompatible. Try re-uploading.',
+      });
+    }
+
+    // Unknown error → 500 Internal Server Error
+    console.error('Unexpected error during silence detection:', error);
+    throw new InternalServerErrorException({
+      statusCode: 500,
+      error: 'Detection Failed',
+      message: error.message || 'An unexpected error occurred during silence detection.',
+      hint: 'Please try again. If the problem persists, contact support.',
     });
   }
 }

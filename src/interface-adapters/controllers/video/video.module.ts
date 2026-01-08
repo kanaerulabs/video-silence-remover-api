@@ -2,22 +2,26 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { VideoController } from './video.controller';
 import { VideoUploadUseCase } from '../../../usecases/video-upload/video-upload.usecase';
+import { SilenceDetectionUseCase } from '../../../usecases/silence-detection/silence-detection.usecase';
 import { VideoRepository } from '../../repositories/video/video.repository';
 import { VideoModel } from '../../repositories/video/models/video.model';
 import { StorageModule } from '../../services/storage/storage.module';
+import { VideoProcessingModule } from '../../services/video-processing/video-processing.module';
 
 /**
  * VideoModule
  *
  * Aggregates all video-related components:
  * - VideoController: Handles HTTP requests
- * - VideoUploadUseCase: Business logic orchestration
+ * - VideoUploadUseCase: Video upload business logic
+ * - SilenceDetectionUseCase: Silence detection business logic
  * - VideoRepository: Data persistence
  * - StorageModule: File storage operations
+ * - VideoProcessingModule: FFmpeg video processing
  *
  * Dependency Injection Wiring:
- * - Controller injects IVideoUploadUseCase
- * - Use case injects IVideoRepository and IStorageService
+ * - Controller injects IVideoUploadUseCase, ISilenceDetectionUseCase
+ * - Use cases inject IVideoRepository, IStorageService, IVideoProcessingService
  * - Implementations provided by this module
  */
 @Module({
@@ -26,6 +30,8 @@ import { StorageModule } from '../../services/storage/storage.module';
     TypeOrmModule.forFeature([VideoModel]),
     // Storage service for file uploads
     StorageModule,
+    // Video processing service for FFmpeg operations
+    VideoProcessingModule,
   ],
   controllers: [VideoController],
   providers: [
@@ -44,7 +50,22 @@ import { StorageModule } from '../../services/storage/storage.module';
       },
       inject: [VideoRepository, 'IStorageService'],
     },
+
+    // Silence detection use case - factory creates instance with correct dependencies
+    {
+      provide: 'ISilenceDetectionUseCase',
+      useFactory: (
+        videoRepository: VideoRepository,
+        videoProcessingService: any,
+      ) => {
+        return new SilenceDetectionUseCase(
+          videoRepository,
+          videoProcessingService,
+        );
+      },
+      inject: [VideoRepository, 'IVideoProcessingService'],
+    },
   ],
-  exports: ['IVideoUploadUseCase'],
+  exports: ['IVideoUploadUseCase', 'ISilenceDetectionUseCase'],
 })
 export class VideoModule {}
