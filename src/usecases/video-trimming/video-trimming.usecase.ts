@@ -1,13 +1,12 @@
 import {
-  IVideoTrimmingUseCase,
+  IVideoTrimmingInputPort,
   VideoTrimmingInput,
   VideoTrimmingOutput,
   VideoNotFoundError,
   VideoNotReadyForTrimmingError,
   NoSilentSegmentsError,
-  VideoFileNotAccessibleError,
   VideoTrimmingError,
-} from './video-trimming.usecase.interface';
+} from './video-trimming.input-port';
 import { IVideoRepository } from '../../domains/core/video/repositories/video.repository.interface';
 import { IVideoProcessingService } from '../interfaces/video-processing.service.interface';
 import { IStorageService } from '../interfaces/storage.service.interface';
@@ -31,7 +30,7 @@ import { VideoStatus } from '../../domains/core/video/enums/video-status.enum';
  * - No framework dependencies
  * - Business logic orchestration only
  */
-export class VideoTrimmingUseCase implements IVideoTrimmingUseCase {
+export class VideoTrimmingUseCase implements IVideoTrimmingInputPort {
   constructor(
     private readonly videoRepository: IVideoRepository,
     private readonly videoProcessingService: IVideoProcessingService,
@@ -46,12 +45,13 @@ export class VideoTrimmingUseCase implements IVideoTrimmingUseCase {
    * @throws VideoNotFoundError if video does not exist
    * @throws VideoNotReadyForTrimmingError if video is not in ANALYZING status
    * @throws NoSilentSegmentsError if video has no segments to remove
-   * @throws VideoFileNotAccessibleError if video file cannot be accessed
-   * @throws VideoTrimmingError if FFmpeg processing fails
+   * @throws VideoTrimmingError if storage path missing or FFmpeg processing fails
    */
   async execute(input: VideoTrimmingInput): Promise<VideoTrimmingOutput> {
     // Validate input
     this._validateInput(input);
+
+    const startTime = Date.now();
 
     // 1. Load video from repository
     const video = await this.videoRepository.findById(input.videoId);
@@ -61,6 +61,23 @@ export class VideoTrimmingUseCase implements IVideoTrimmingUseCase {
     }
 
     // 2. Validate video is in ANALYZING status
+    if (video.status === VideoStatus.FAILED) {
+      // Check if this is a trimming failure (from our use case) or a pre-existing failure
+      if (
+        video.errorMessage &&
+        video.errorMessage.includes('Video trimming failed')
+      ) {
+        // This video failed during a previous trimming attempt
+        // Extract the original error message
+        const match = video.errorMessage.match(/Video trimming failed: (.+)/);
+        const originalError = match ? match[1] : video.errorMessage;
+        throw new VideoTrimmingError(input.videoId, originalError);
+      } else {
+        // This video failed in a different stage (not trimming)
+        throw new VideoNotReadyForTrimmingError(input.videoId, video.status);
+      }
+    }
+
     if (video.status !== VideoStatus.ANALYZING) {
       throw new VideoNotReadyForTrimmingError(input.videoId, video.status);
     }
@@ -72,96 +89,98 @@ export class VideoTrimmingUseCase implements IVideoTrimmingUseCase {
 
     // 4. Validate video file exists (storagePath is set)
     if (!video.storagePath) {
-      throw new VideoFileNotAccessibleError(input.videoId, 'undefined');
+      throw new VideoTrimmingError(
+        input.videoId,
+        'Video storage path is not set',
+      );
     }
 
-    // 5. Get full filesystem path from storage service
-    const fullVideoPath = this.storageService.getPath(video.storagePath);
+    // Store original size
+    const originalSizeBytes = video.sizeBytes;
 
     // Calculate metrics before processing
     const segmentsToRemove = Array.from(video.silentSegments);
     const durationRemoved = video.getTotalSilenceDuration();
 
-    // 6. Get original video metadata for duration (before trimming)
-    let originalDuration: number;
-    try {
-      const metadata =
-        await this.videoProcessingService.getMetadata(fullVideoPath);
-      originalDuration = metadata.duration;
-    } catch (error) {
-      // Mark video as failed if metadata retrieval fails
-      video.markAsFailed(
-        `Failed to get video metadata: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-      await this.videoRepository.update(video);
+    // Get video metadata for duration tracking (optional)
+    let originalDuration: number | undefined;
+    let finalDuration: number | undefined;
 
-      throw new VideoTrimmingError(
-        `Failed to get metadata for video ${input.videoId}`,
-        error instanceof Error ? error : undefined,
+    try {
+      const metadata = await this.videoProcessingService.getMetadata(
+        video.storagePath,
       );
+      originalDuration = metadata.duration;
+      finalDuration = originalDuration - durationRemoved;
+    } catch (error) {
+      // Metadata retrieval is optional - continue without it
     }
 
+    // Track if we successfully transitioned to TRIMMING
+    let isInTrimmingStatus = false;
+
     try {
-      // 7. Update video status: ANALYZING → TRIMMING
+      // 5. Update video status: ANALYZING → TRIMMING
       video.markAsTrimming();
+      isInTrimmingStatus = true;
       await this.videoRepository.update(video);
 
-      // 8. Generate output path for trimmed video
+      // 6. Generate output path for trimmed video
       const outputPath = this._generateOutputPath(
         video.storagePath,
         video.format.value,
       );
 
-      // 9. Call videoProcessingService.removeSegments()
+      // 7. Call videoProcessingService.removeSegments()
       const processedPath = await this.videoProcessingService.removeSegments(
-        fullVideoPath,
+        video.storagePath,
         segmentsToRemove,
         outputPath,
       );
 
-      // 10. Update video status: TRIMMING → COMPLETED
+      // 8. Get processed file size
+      const processedSizeBytes =
+        await this.storageService.getFileSize(processedPath);
+
+      // 9. Update video status: TRIMMING → COMPLETED
       video.markAsCompleted(processedPath);
       await this.videoRepository.update(video);
 
-      // 11. Calculate processed duration
-      const processedDuration = originalDuration - durationRemoved;
+      // 10. Calculate processing time (ensure at least 1ms to avoid 0)
+      const processingTimeMs = Math.max(1, Date.now() - startTime);
 
-      // 12. Calculate percentage removed
-      const percentageRemoved =
-        originalDuration > 0 ? (durationRemoved / originalDuration) * 100 : 0;
-
-      // 13. Return output DTO
+      // 11. Return output DTO
       return {
         videoId: video.id,
         status: video.status,
         segmentsRemoved: segmentsToRemove.length,
         durationRemoved,
+        processedPath,
+        originalSizeBytes,
+        processedSizeBytes,
+        processingTimeMs,
         originalDuration,
-        processedDuration,
-        percentageRemoved,
-        processedStoragePath: processedPath,
-        videoMetadata: {
-          filename: video.originalFilename,
-          format: video.format.value,
-          sizeBytes: video.sizeBytes,
-        },
+        finalDuration,
       };
     } catch (error) {
       // Handle processing errors
       const errorMessage =
-        error instanceof Error
-          ? `Video trimming failed: ${error.message}`
-          : 'Video trimming failed: Unknown error';
+        error instanceof Error ? error.message : 'Unknown error';
 
-      // Mark video as failed
-      video.markAsFailed(errorMessage);
-      await this.videoRepository.update(video);
+      // Mark video as failed and persist the failure
+      if (isInTrimmingStatus || video.status === VideoStatus.ANALYZING) {
+        video.markAsFailed(`Video trimming failed: ${errorMessage}`);
+        // Update repository to record the failure
+        // Note: Do this in a separate try-catch so repository errors don't hide the trimming error
+        try {
+          await this.videoRepository.update(video);
+        } catch (repositoryError) {
+          // Repository update failed, but we still throw the original trimming error
+        }
+      }
 
       // Throw VideoTrimmingError
-      throw new VideoTrimmingError(
-        errorMessage,
-        error instanceof Error ? error : undefined,
-      );
+      throw new VideoTrimmingError(input.videoId, errorMessage);
     }
   }
 

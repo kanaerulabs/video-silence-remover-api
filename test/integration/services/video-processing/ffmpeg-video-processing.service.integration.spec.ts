@@ -679,4 +679,234 @@ describe('FFmpegVideoProcessingService - Integration Tests', () => {
       expect(results[3]).toBe(true); // validation
     }, 30000);
   });
+
+  describe('Chunked Processing (OOM Fix)', () => {
+    it('should use fast path for videos with ≤10 segments to remove', async () => {
+      if (!ffmpegAvailable) {
+        return;
+      }
+
+      // Create 10 small segments (boundary case for fast path)
+      const segments: SilentSegment[] = [];
+      for (let i = 0; i < 10; i++) {
+        const start = i * 0.4; // 0.0, 0.4, 0.8, ...
+        const end = start + 0.1; // 0.1 second silence segments
+        segments.push(SilentSegment.create(start, end));
+      }
+
+      const result = await service.removeSegments(
+        testVideoPath,
+        segments,
+        tempOutputPath,
+      );
+
+      expect(result).toBe(tempOutputPath);
+      expect(await fileExists(tempOutputPath)).toBe(true);
+
+      // Verify output video exists and is valid
+      const outputMetadata = await service.getMetadata(tempOutputPath);
+      expect(outputMetadata.duration).toBeGreaterThan(0);
+
+      // Output should be roughly 1 second shorter (10 * 0.1s removed)
+      const inputMetadata = await service.getMetadata(testVideoPath);
+      const expectedDuration = inputMetadata.duration - 1.0;
+      expect(Math.abs(outputMetadata.duration - expectedDuration)).toBeLessThan(
+        0.3, // Allow tolerance for encoding
+      );
+    }, 60000);
+
+    it('should use chunked processing for videos with >10 segments to remove', async () => {
+      if (!ffmpegAvailable) {
+        return;
+      }
+
+      // Create 15 segments to trigger chunked processing
+      // This tests the OOM fix for videos with many silent segments
+      const segments: SilentSegment[] = [];
+      for (let i = 0; i < 15; i++) {
+        const start = i * 0.3; // 0.0, 0.3, 0.6, ...
+        const end = start + 0.05; // 0.05 second silence segments
+        segments.push(SilentSegment.create(start, end));
+      }
+
+      const result = await service.removeSegments(
+        testVideoPath,
+        segments,
+        tempOutputPath,
+      );
+
+      expect(result).toBe(tempOutputPath);
+      expect(await fileExists(tempOutputPath)).toBe(true);
+
+      // Verify output video is valid
+      const outputMetadata = await service.getMetadata(tempOutputPath);
+      expect(outputMetadata.duration).toBeGreaterThan(0);
+
+      // Output should be roughly 0.75 seconds shorter (15 * 0.05s removed)
+      const inputMetadata = await service.getMetadata(testVideoPath);
+      const expectedDuration = inputMetadata.duration - 0.75;
+      expect(Math.abs(outputMetadata.duration - expectedDuration)).toBeLessThan(
+        0.3, // Allow tolerance for encoding
+      );
+    }, 90000); // Longer timeout for chunked processing
+
+    it('should correctly process videos with exactly 11 segments (chunk boundary)', async () => {
+      if (!ffmpegAvailable) {
+        return;
+      }
+
+      // Test exactly 11 segments (just over the 10-segment threshold)
+      const segments: SilentSegment[] = [];
+      for (let i = 0; i < 11; i++) {
+        const start = i * 0.4;
+        const end = start + 0.1;
+        segments.push(SilentSegment.create(start, end));
+      }
+
+      const result = await service.removeSegments(
+        testVideoPath,
+        segments,
+        tempOutputPath,
+      );
+
+      expect(result).toBe(tempOutputPath);
+      expect(await fileExists(tempOutputPath)).toBe(true);
+
+      // Verify output is valid
+      const outputMetadata = await service.getMetadata(tempOutputPath);
+      expect(outputMetadata.duration).toBeGreaterThan(0);
+    }, 90000);
+
+    it('should handle many segments (20+) without OOM', async () => {
+      if (!ffmpegAvailable) {
+        return;
+      }
+
+      // Test with 20 segments to ensure chunked processing works correctly
+      // This is the key test for the OOM fix
+      const segments: SilentSegment[] = [];
+      for (let i = 0; i < 20; i++) {
+        const start = i * 0.2; // 0.0, 0.2, 0.4, ...
+        const end = start + 0.05; // 0.05 second segments
+        segments.push(SilentSegment.create(start, end));
+      }
+
+      const result = await service.removeSegments(
+        testVideoPath,
+        segments,
+        tempOutputPath,
+      );
+
+      expect(result).toBe(tempOutputPath);
+      expect(await fileExists(tempOutputPath)).toBe(true);
+
+      // Verify output is valid and shorter than input
+      const inputMetadata = await service.getMetadata(testVideoPath);
+      const outputMetadata = await service.getMetadata(tempOutputPath);
+      expect(outputMetadata.duration).toBeGreaterThan(0);
+      expect(outputMetadata.duration).toBeLessThan(inputMetadata.duration);
+
+      // Output should be roughly 1 second shorter (20 * 0.05s removed)
+      const expectedDuration = inputMetadata.duration - 1.0;
+      expect(Math.abs(outputMetadata.duration - expectedDuration)).toBeLessThan(
+        0.4, // Larger tolerance for complex chunked operations
+      );
+    }, 120000); // Extended timeout for processing many segments
+
+    it('should clean up intermediate files after chunked processing', async () => {
+      if (!ffmpegAvailable) {
+        return;
+      }
+
+      // Create 15 segments to trigger chunked processing
+      const segments: SilentSegment[] = [];
+      for (let i = 0; i < 15; i++) {
+        const start = i * 0.3;
+        const end = start + 0.05;
+        segments.push(SilentSegment.create(start, end));
+      }
+
+      // Get initial count of temp files
+      const tmpDir = require('os').tmpdir();
+      const beforeFiles = await fs.readdir(tmpDir);
+      const beforeChunkCount = beforeFiles.filter((f) =>
+        f.includes('ffmpeg-chunks'),
+      ).length;
+
+      await service.removeSegments(testVideoPath, segments, tempOutputPath);
+
+      // Check that no new temp directories remain
+      const afterFiles = await fs.readdir(tmpDir);
+      const afterChunkCount = afterFiles.filter((f) =>
+        f.includes('ffmpeg-chunks'),
+      ).length;
+
+      // Should have same count (or fewer if cleanup worked)
+      expect(afterChunkCount).toBeLessThanOrEqual(beforeChunkCount);
+
+      // Verify output still exists
+      expect(await fileExists(tempOutputPath)).toBe(true);
+    }, 90000);
+
+    it('should handle segments at video boundaries in chunked mode', async () => {
+      if (!ffmpegAvailable) {
+        return;
+      }
+
+      // Get video duration first
+      const metadata = await service.getMetadata(testVideoPath);
+      const duration = metadata.duration;
+
+      // Create segments including ones at the very start and end
+      const segments: SilentSegment[] = [
+        SilentSegment.create(0.0, 0.1), // Start of video
+      ];
+
+      // Add middle segments to trigger chunked processing (need >10 total)
+      for (let i = 1; i < 10; i++) {
+        const start = i * 0.4;
+        const end = start + 0.05;
+        segments.push(SilentSegment.create(start, end));
+      }
+
+      // Add segment near end
+      segments.push(SilentSegment.create(duration - 0.2, duration - 0.1));
+
+      const result = await service.removeSegments(
+        testVideoPath,
+        segments,
+        tempOutputPath,
+      );
+
+      expect(result).toBe(tempOutputPath);
+      expect(await fileExists(tempOutputPath)).toBe(true);
+
+      // Verify output is valid
+      const outputMetadata = await service.getMetadata(tempOutputPath);
+      expect(outputMetadata.duration).toBeGreaterThan(0);
+    }, 90000);
+
+    it('should throw error when all content would be removed (chunked)', async () => {
+      if (!ffmpegAvailable) {
+        return;
+      }
+
+      // Get video duration
+      const metadata = await service.getMetadata(testVideoPath);
+      const duration = metadata.duration;
+
+      // Create 15 segments that cover the entire video (triggers chunked path)
+      const segments: SilentSegment[] = [];
+      const segmentSize = duration / 15;
+      for (let i = 0; i < 15; i++) {
+        const start = i * segmentSize;
+        const end = (i + 1) * segmentSize;
+        segments.push(SilentSegment.create(start, end));
+      }
+
+      await expect(
+        service.removeSegments(testVideoPath, segments, tempOutputPath),
+      ).rejects.toThrow(/All content would be removed/);
+    });
+  });
 });

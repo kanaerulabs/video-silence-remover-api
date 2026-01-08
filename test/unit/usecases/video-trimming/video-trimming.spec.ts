@@ -7,6 +7,7 @@ import {
   NoSilentSegmentsError,
   VideoTrimmingError,
 } from '../../../../src/usecases/video-trimming/video-trimming.input-port';
+import { VideoTrimmingUseCase } from '../../../../src/usecases/video-trimming/video-trimming.usecase';
 import { IVideoRepository } from '../../../../src/domains/core/video/repositories/video.repository.interface';
 import { IVideoProcessingService } from '../../../../src/usecases/interfaces/video-processing.service.interface';
 import { IStorageService } from '../../../../src/usecases/interfaces/storage.service.interface';
@@ -73,8 +74,12 @@ describe('VideoTrimmingUseCase', () => {
       move: jest.fn(),
     } as jest.Mocked<IStorageService>;
 
-    // NOTE: Actual use case implementation will be injected by the coder agent
-    // This is just the test structure - implementation comes later
+    // Instantiate use case with mocks
+    useCase = new VideoTrimmingUseCase(
+      mockVideoRepository,
+      mockVideoProcessingService,
+      mockStorageService,
+    );
   });
 
   afterEach(() => {
@@ -227,13 +232,11 @@ describe('VideoTrimmingUseCase', () => {
       // Arrange
       const video = createAnalyzingVideoWithSegments();
       mockVideoRepository.findById.mockResolvedValue(video);
-      mockVideoProcessingService.removeSegments.mockImplementation(
-        async () => {
-          // Simulate processing delay
-          await new Promise((resolve) => setTimeout(resolve, 100));
-          return processedPath;
-        },
-      );
+      mockVideoProcessingService.removeSegments.mockImplementation(async () => {
+        // Simulate processing delay
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return processedPath;
+      });
       mockStorageService.getFileSize.mockResolvedValue(8 * 1024 * 1024);
       mockVideoRepository.update.mockResolvedValue(video);
 
@@ -310,7 +313,19 @@ describe('VideoTrimmingUseCase', () => {
 
     it('should throw VideoNotReadyForTrimmingError when video status is COMPLETED', async () => {
       // Arrange
-      const video = createVideoWithWrongStatus(VideoStatus.COMPLETED);
+      const video = Video.load(
+        videoId,
+        'test-video.mp4',
+        VideoFormat.create('mp4'),
+        10 * 1024 * 1024,
+        VideoStatus.COMPLETED,
+        -40,
+        new Date(),
+        new Date(),
+        undefined,
+        storagePath,
+        processedPath, // Required for COMPLETED status
+      );
       mockVideoRepository.findById.mockResolvedValue(video);
 
       // Act & Assert
@@ -381,9 +396,7 @@ describe('VideoTrimmingUseCase', () => {
 
     it('should throw error for null videoId', async () => {
       // Act & Assert
-      await expect(
-        useCase.execute({ videoId: null as any }),
-      ).rejects.toThrow();
+      await expect(useCase.execute({ videoId: null as any })).rejects.toThrow();
     });
 
     it('should throw error for undefined videoId', async () => {
