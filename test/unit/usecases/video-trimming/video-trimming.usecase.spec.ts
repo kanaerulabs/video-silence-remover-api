@@ -15,6 +15,12 @@ import { SilentSegment } from '../../../../src/domains/core/video/value-objects/
 import { IVideoRepository } from '../../../../src/domains/core/video/repositories/video.repository.interface';
 import { IVideoProcessingService } from '../../../../src/usecases/interfaces/video-processing.service.interface';
 import { IStorageService } from '../../../../src/usecases/interfaces/storage.service.interface';
+import {
+  videoTrimmingUseCase,
+  mockVideoRepository,
+  mockVideoProcessingService,
+  mockStorageService,
+} from './video-trimming.runner';
 
 /**
  * VideoTrimmingUseCaseTests
@@ -157,6 +163,8 @@ export class VideoTrimmingUseCaseTests {
   ): Promise<void> {
     // Arrange - video already completed
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
+    const createdAt = new Date('2024-01-01T00:00:00Z');
+    const processedAt = new Date('2024-01-01T01:00:00Z');
     const video = Video.load(
       videoId,
       'test-video.mp4',
@@ -164,8 +172,8 @@ export class VideoTrimmingUseCaseTests {
       1024 * 1024 * 10,
       VideoStatus.COMPLETED, // Already completed
       -40,
-      new Date('2024-01-01'),
-      new Date('2024-01-01T01:00:00'),
+      createdAt,
+      processedAt,
       undefined,
       '/uploads/video.mp4',
       '/processed/video-trimmed.mp4',
@@ -258,6 +266,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldThrowVideoTrimmingErrorOnFFmpegFailure(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -301,6 +310,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleSingleSilentSegment(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -343,6 +353,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleManySilentSegments(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange - 50 segments
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -434,6 +445,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleMovFormat(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -476,6 +488,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldCalculatePercentageRemoved(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -534,6 +547,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleSegmentsAtBoundaries(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange - segments at start and end of video
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -580,6 +594,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleVeryShortSegments(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange - segments less than 1 second
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -627,6 +642,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldPreserveOriginalFilename(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -669,6 +685,7 @@ export class VideoTrimmingUseCaseTests {
   async testShouldHandleLargeVideoFiles(
     mockRepository: jest.Mocked<IVideoRepository>,
     mockProcessingService: jest.Mocked<IVideoProcessingService>,
+    mockStorageService: jest.Mocked<IStorageService>,
   ): Promise<void> {
     // Arrange - 500MB file (at limit)
     const videoId = '123e4567-e89b-12d3-a456-426614174000';
@@ -715,6 +732,7 @@ export function createTestSuite(
   useCase: IVideoTrimmingUseCase,
   mockRepository: jest.Mocked<IVideoRepository>,
   mockProcessingService: jest.Mocked<IVideoProcessingService>,
+  mockStorageService: jest.Mocked<IStorageService>,
 ) {
   const tests = new VideoTrimmingUseCaseTests(useCase);
 
@@ -728,6 +746,7 @@ export function createTestSuite(
         await tests.testShouldTrimVideoSuccessfully(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
 
@@ -735,6 +754,7 @@ export function createTestSuite(
         await tests.testShouldHandleSingleSilentSegment(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
 
@@ -742,6 +762,7 @@ export function createTestSuite(
         await tests.testShouldHandleManySilentSegments(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
     });
@@ -797,6 +818,7 @@ export function createTestSuite(
         await tests.testShouldThrowVideoTrimmingErrorOnFFmpegFailure(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
     });
@@ -806,6 +828,7 @@ export function createTestSuite(
         await tests.testShouldHandleMovFormat(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
 
@@ -813,6 +836,7 @@ export function createTestSuite(
         await tests.testShouldCalculatePercentageRemoved(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
 
@@ -820,6 +844,7 @@ export function createTestSuite(
         await tests.testShouldHandleSegmentsAtBoundaries(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
 
@@ -827,6 +852,7 @@ export function createTestSuite(
         await tests.testShouldHandleVeryShortSegments(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
 
@@ -834,6 +860,7 @@ export function createTestSuite(
         await tests.testShouldPreserveOriginalFilename(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
 
@@ -841,8 +868,33 @@ export function createTestSuite(
         await tests.testShouldHandleLargeVideoFiles(
           mockRepository,
           mockProcessingService,
+          mockStorageService,
         );
       });
     });
   });
 }
+
+// Spy on mock methods to enable jest mock functions
+jest.spyOn(mockVideoRepository, 'findById');
+jest.spyOn(mockVideoRepository, 'update');
+jest.spyOn(mockVideoRepository, 'save');
+jest.spyOn(mockVideoProcessingService, 'removeSegments');
+jest.spyOn(mockVideoProcessingService, 'getMetadata');
+jest.spyOn(mockVideoProcessingService, 'detectSilence');
+jest.spyOn(mockStorageService, 'getPath');
+
+// Run the test suite with actual implementation
+beforeEach(() => {
+  mockVideoRepository.reset();
+  mockVideoProcessingService.reset();
+  mockStorageService.reset();
+  jest.clearAllMocks();
+});
+
+createTestSuite(
+  videoTrimmingUseCase,
+  mockVideoRepository as any,
+  mockVideoProcessingService as any,
+  mockStorageService as any,
+);
