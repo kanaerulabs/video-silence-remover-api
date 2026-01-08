@@ -36,18 +36,11 @@ import { StorageModule } from '../../services/storage/storage.module';
       useExisting: VideoRepository,
     },
 
-    // Video upload use case
+    // Video upload use case - factory creates instance with correct dependencies
     {
       provide: 'IVideoUploadUseCase',
-      useClass: VideoUploadUseCase,
-    },
-
-    // Factory for VideoUploadUseCase with dependencies
-    {
-      provide: VideoUploadUseCase,
       useFactory: (videoRepository: VideoRepository, storageService: any) => {
         console.log('VideoUploadUseCase factory - storageService:', storageService);
-        console.log('VideoUploadUseCase factory - storageService type:', typeof storageService);
         return new VideoUploadUseCase(videoRepository, storageService);
       },
       inject: [VideoRepository, 'IStorageService'],
