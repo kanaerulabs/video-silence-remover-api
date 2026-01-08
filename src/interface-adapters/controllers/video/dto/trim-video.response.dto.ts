@@ -29,6 +29,7 @@ export class VideoMetadataDto {
  * TrimVideoResponseDto
  *
  * Response body for video trimming endpoint.
+ * Maps from VideoTrimmingOutput use case interface.
  */
 export class TrimVideoResponseDto {
   @ApiProperty({
