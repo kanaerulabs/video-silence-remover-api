@@ -47,34 +47,33 @@ export interface VideoTrimmingOutput {
   durationRemoved: number;
 
   /**
-   * Storage path of processed video file
-   */
-  processedPath: string;
-
-  /**
-   * Original video file size in bytes
-   */
-  originalSizeBytes: number;
-
-  /**
-   * Processed video file size in bytes
-   */
-  processedSizeBytes?: number;
-
-  /**
-   * Time taken for processing in milliseconds
-   */
-  processingTimeMs: number;
-
-  /**
    * Original video duration in seconds
    */
-  originalDuration?: number;
+  originalDuration: number;
 
   /**
-   * Final video duration after trimming in seconds
+   * Processed video duration after trimming in seconds
    */
-  finalDuration?: number;
+  processedDuration: number;
+
+  /**
+   * Percentage of video duration removed
+   */
+  percentageRemoved: number;
+
+  /**
+   * Storage path of processed video file
+   */
+  processedStoragePath: string;
+
+  /**
+   * Video metadata
+   */
+  videoMetadata: {
+    filename: string;
+    format: string;
+    sizeBytes: number;
+  };
 }
 
 /**

@@ -59,7 +59,8 @@ export class VideoMapper {
     const format = VideoFormat.create(model.format as 'mp4' | 'mov');
 
     // Reconstruct SilentSegment value objects from JSONB
-    const silentSegments = model.silentSegments.map((segment) =>
+    // Handle null/undefined silentSegments gracefully
+    const silentSegments = (model.silentSegments || []).map((segment) =>
       SilentSegment.create(segment.startTime, segment.endTime),
     );
 

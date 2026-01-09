@@ -1,5 +1,5 @@
 import { Injectable, Inject } from '@nestjs/common';
-import { promises as fs, createReadStream } from 'fs';
+import { promises as fs, createReadStream, existsSync } from 'fs';
 import * as path from 'path';
 import { Readable } from 'stream';
 import { v4 as uuidv4 } from 'uuid';
@@ -263,6 +263,10 @@ export class LocalStorageService implements IStorageService {
    */
   getFileStream(filePath: string): Readable {
     const fullPath = this.getFullPath(filePath);
+    // Check if file exists before creating stream
+    if (!existsSync(fullPath)) {
+      throw new Error(`File not found: ${filePath}`);
+    }
     return createReadStream(fullPath);
   }
 

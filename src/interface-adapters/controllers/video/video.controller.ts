@@ -40,14 +40,13 @@ import {
   SilenceDetectionError,
   VideoFileNotAccessibleError,
 } from '../../../usecases/silence-detection/silence-detection.usecase.interface';
+import { IVideoTrimmingUseCase } from '../../../usecases/video-trimming/video-trimming.usecase.interface';
 import {
-  IVideoTrimmingUseCase,
   VideoNotFoundError as VideoNotFoundForTrimmingError,
   VideoNotReadyForTrimmingError,
   NoSilentSegmentsError,
-  VideoFileNotAccessibleError as VideoFileNotAccessibleForTrimmingError,
   VideoTrimmingError,
-} from '../../../usecases/video-trimming/video-trimming.usecase.interface';
+} from '../../../usecases/video-trimming/video-trimming.input-port';
 import { UploadVideoRequestDto } from './dto/upload-video.request.dto';
 import { UploadVideoResponseDto } from './dto/upload-video.response.dto';
 import { DetectSilenceRequestDto } from './dto/detect-silence.request.dto';
@@ -384,6 +383,20 @@ export class VideoController {
       });
     }
 
+    // Handle repository/database errors (e.g., invalid UUID format)
+    if (
+      error.message &&
+      (error.message.includes('Failed to find video') ||
+        error.message.includes('invalid input syntax for type uuid'))
+    ) {
+      throw new NotFoundException({
+        statusCode: 404,
+        error: 'Video Not Found',
+        message: `Video not found`,
+        hint: 'Please verify the video ID and ensure the video has been uploaded.',
+      });
+    }
+
     // Video not ready → 400 Bad Request
     if (error instanceof VideoNotReadyError) {
       throw new BadRequestException({
@@ -524,6 +537,20 @@ export class VideoController {
       });
     }
 
+    // Handle repository/database errors (e.g., invalid UUID format)
+    if (
+      error.message &&
+      (error.message.includes('Failed to find video') ||
+        error.message.includes('invalid input syntax for type uuid'))
+    ) {
+      throw new NotFoundException({
+        statusCode: 404,
+        error: 'Video Not Found',
+        message: `Video not found`,
+        hint: 'Please verify the video ID and ensure the video has been uploaded.',
+      });
+    }
+
     // Video not ready for trimming → 400 Bad Request
     if (error instanceof VideoNotReadyForTrimmingError) {
       throw new BadRequestException({
@@ -544,24 +571,9 @@ export class VideoController {
       });
     }
 
-    // Video file not accessible → 500 Internal Server Error
-    if (error instanceof VideoFileNotAccessibleForTrimmingError) {
-      console.error('Video file not accessible:', error.message);
-      throw new InternalServerErrorException({
-        statusCode: 500,
-        error: 'Video File Not Accessible',
-        message: error.message,
-        hint: 'The video file may have been deleted. Please re-upload the video.',
-      });
-    }
-
     // Video trimming error → 500 Internal Server Error
     if (error instanceof VideoTrimmingError) {
-      console.error(
-        'Video trimming error:',
-        error.message,
-        error.originalError,
-      );
+      console.error('Video trimming error:', error.message);
       throw new InternalServerErrorException({
         statusCode: 500,
         error: 'Video Trimming Failed',
@@ -667,7 +679,18 @@ export class VideoController {
   ): Promise<StreamableFile> {
     try {
       // Find video by ID
-      const video = await this.videoRepository.findById(videoId);
+      let video;
+      try {
+        video = await this.videoRepository.findById(videoId);
+      } catch (repoError) {
+        // Handle invalid UUID format or database errors as 404
+        throw new NotFoundException({
+          statusCode: 404,
+          error: 'Video Not Found',
+          message: `Video not found: ${videoId}`,
+          hint: 'Please verify the video ID and ensure the video has been uploaded.',
+        });
+      }
 
       // Check if video exists
       if (!video) {
@@ -699,10 +722,20 @@ export class VideoController {
         });
       }
 
-      // Get file stream from storage service
-      const fileStream = this.storageService.getFileStream(
-        video.processedStoragePath,
-      );
+      // Get file stream from storage service - verify file exists first
+      let fileStream;
+      try {
+        fileStream = this.storageService.getFileStream(
+          video.processedStoragePath,
+        );
+      } catch (streamError) {
+        throw new InternalServerErrorException({
+          statusCode: 500,
+          error: 'File Access Error',
+          message: 'Failed to access processed video file',
+          hint: 'The file may have been deleted. Please contact support.',
+        });
+      }
 
       // Determine Content-Type based on video format
       const contentType =

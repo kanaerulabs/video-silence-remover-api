@@ -98,6 +98,9 @@ export class VideoTrimmingUseCase implements IVideoTrimmingInputPort {
     // Store original size
     const originalSizeBytes = video.sizeBytes;
 
+    // Resolve storage path to absolute path for FFmpeg
+    const fullVideoPath = this.storageService.getPath(video.storagePath);
+
     // Calculate metrics before processing
     const segmentsToRemove = Array.from(video.silentSegments);
     const durationRemoved = video.getTotalSilenceDuration();
@@ -108,7 +111,7 @@ export class VideoTrimmingUseCase implements IVideoTrimmingInputPort {
 
     try {
       const metadata = await this.videoProcessingService.getMetadata(
-        video.storagePath,
+        fullVideoPath,
       );
       originalDuration = metadata.duration;
       finalDuration = originalDuration - durationRemoved;
@@ -126,41 +129,49 @@ export class VideoTrimmingUseCase implements IVideoTrimmingInputPort {
       await this.videoRepository.update(video);
 
       // 6. Generate output path for trimmed video
-      const outputPath = this._generateOutputPath(
+      // Use relative path (filename only) for storage operations
+      const relativeOutputPath = this._generateOutputPath(
         video.storagePath,
         video.format.value,
       );
+      // Resolve to full path for FFmpeg
+      const fullOutputPath = this.storageService.getPath(relativeOutputPath);
 
       // 7. Call videoProcessingService.removeSegments()
-      const processedPath = await this.videoProcessingService.removeSegments(
-        video.storagePath,
+      await this.videoProcessingService.removeSegments(
+        fullVideoPath,
         segmentsToRemove,
-        outputPath,
+        fullOutputPath,
       );
 
-      // 8. Get processed file size
+      // 8. Get processed file size (use relative path for storage service)
       const processedSizeBytes =
-        await this.storageService.getFileSize(processedPath);
+        await this.storageService.getFileSize(relativeOutputPath);
 
-      // 9. Update video status: TRIMMING → COMPLETED
-      video.markAsCompleted(processedPath);
+      // 9. Update video status: TRIMMING → COMPLETED (store relative path)
+      video.markAsCompleted(relativeOutputPath);
       await this.videoRepository.update(video);
 
-      // 10. Calculate processing time (ensure at least 1ms to avoid 0)
-      const processingTimeMs = Math.max(1, Date.now() - startTime);
+      // 10. Calculate percentage removed
+      const percentageRemoved = originalDuration
+        ? (durationRemoved / originalDuration) * 100
+        : 0;
 
-      // 11. Return output DTO
+      // 11. Return output DTO matching VideoTrimmingOutput interface
       return {
         videoId: video.id,
         status: video.status,
         segmentsRemoved: segmentsToRemove.length,
         durationRemoved,
-        processedPath,
-        originalSizeBytes,
-        processedSizeBytes,
-        processingTimeMs,
-        originalDuration,
-        finalDuration,
+        originalDuration: originalDuration ?? 0,
+        processedDuration: finalDuration ?? 0,
+        percentageRemoved,
+        processedStoragePath: relativeOutputPath,
+        videoMetadata: {
+          filename: video.originalFilename,
+          format: video.format.value,
+          sizeBytes: processedSizeBytes,
+        },
       };
     } catch (error) {
       // Handle processing errors
