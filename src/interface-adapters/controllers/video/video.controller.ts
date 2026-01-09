@@ -25,6 +25,7 @@ import {
   ApiConsumes,
   ApiBody,
   ApiParam,
+  ApiProduces,
 } from '@nestjs/swagger';
 import { IVideoUploadUseCase } from '../../../usecases/video-upload/video-upload.usecase.interface';
 import {
@@ -608,6 +609,7 @@ export class VideoController {
    * - 500: File access error
    */
   @Get(':id/download')
+  @ApiProduces('video/mp4', 'video/quicktime')
   @ApiOperation({
     summary: 'Download processed video',
     description:
