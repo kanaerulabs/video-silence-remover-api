@@ -608,8 +608,10 @@ export class VideoController {
    * - 500: File access error
    */
   @Get(':id/download')
+  @HttpCode(HttpStatus.OK)
   @ApiProduces('video/mp4', 'video/quicktime')
   @ApiOperation({
+    operationId: 'VideoController_downloadVideo',
     summary: 'Download processed video',
     description:
       'Download the processed video file with silent segments removed. Video must be in COMPLETED status.',
