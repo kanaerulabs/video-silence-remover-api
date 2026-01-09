@@ -13,10 +13,9 @@ import {
   HttpCode,
   HttpStatus,
   Body,
-  Res,
+  Header,
   StreamableFile,
 } from '@nestjs/common';
-import { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiTags,
@@ -675,9 +674,9 @@ export class VideoController {
       },
     },
   })
+  @Header('Content-Type', 'application/octet-stream')
   async downloadVideo(
     @Param('id') videoId: string,
-    @Res({ passthrough: true }) res: Response,
   ): Promise<StreamableFile> {
     try {
       // Find video by ID
@@ -743,14 +742,11 @@ export class VideoController {
       const contentType =
         video.format.value === 'mp4' ? 'video/mp4' : 'video/quicktime';
 
-      // Set Content-Type header
-      res.set({
-        'Content-Type': contentType,
-        'Content-Disposition': `attachment; filename="processed_${video.originalFilename}"`,
+      // Return streamable file with proper headers
+      return new StreamableFile(fileStream, {
+        type: contentType,
+        disposition: `attachment; filename="processed_${video.originalFilename}"`,
       });
-
-      // Return streamable file
-      return new StreamableFile(fileStream);
     } catch (error) {
       // If error is already an HTTP exception, rethrow it
       if (
