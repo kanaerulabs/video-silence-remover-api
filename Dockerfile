@@ -1,6 +1,9 @@
 # Official NestJS Dockerfile with FFmpeg support
-# Cache bust: 2026-01-09T14:55:00Z - Force rebuild for download endpoint
 FROM node:20
+
+# Force cache bust - this timestamp ensures a clean rebuild
+ARG CACHE_BUST=2026-01-09T14:58:00Z
+RUN echo "Build timestamp: $CACHE_BUST"
 
 # Install FFmpeg
 RUN apt-get update && \
