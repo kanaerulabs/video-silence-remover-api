@@ -4,7 +4,7 @@
   "description": "API service to detect and remove silence from videos using FFmpeg - Backend API",
   "main": "dist/main.js",
   "scripts": {
-    "build": "nest build",
+    "build": "rm -rf dist && tsc",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main.js",
