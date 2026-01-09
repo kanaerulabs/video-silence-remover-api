@@ -1,4 +1,5 @@
 # Official NestJS Dockerfile with FFmpeg support
+# Cache bust: 2026-01-09T14:55:00Z - Force rebuild for download endpoint
 FROM node:20
 
 # Install FFmpeg
@@ -22,8 +23,10 @@ COPY . .
 # Clean build - ensure fresh compilation
 RUN rm -rf dist tsconfig.tsbuildinfo && npm run build
 
-# Verify build output
-RUN ls -la dist/ && test -f dist/main.js
+# Verify build output includes download endpoint
+RUN ls -la dist/ && test -f dist/main.js && \
+    grep -q "downloadVideo" dist/interface-adapters/controllers/video/video.controller.js && \
+    echo "✅ Download endpoint verified in compiled output"
 
 # Create directories for uploads and processed files
 RUN mkdir -p /usr/src/app/uploads /usr/src/app/processed
