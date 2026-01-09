@@ -31,7 +31,8 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
 
   // Maximum segments to process in a single FFmpeg operation
   // Prevents OOM kills by limiting memory usage
-  private static readonly CHUNK_SIZE = 10;
+  // Reduced to 3 for Railway's 512MB memory limit
+  private static readonly CHUNK_SIZE = 3;
 
   /**
    * Detect silent segments in video's audio track
@@ -250,7 +251,11 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
 
       const command = ffmpeg(videoPath)
         .complexFilter(complexFilter)
-        .outputOptions(['-map', '[outv]', '-map', '[outa]'])
+        .outputOptions([
+          '-map', '[outv]',
+          '-map', '[outa]',
+          '-threads', '1',  // Limit to single thread to reduce memory
+        ])
         .output(outputPath);
 
       command.on('error', (err: Error) => {
@@ -380,7 +385,11 @@ export class FFmpegVideoProcessingService implements IVideoProcessingService {
 
       const command = ffmpeg(videoPath)
         .complexFilter(complexFilter)
-        .outputOptions(['-map', '[outv]', '-map', '[outa]'])
+        .outputOptions([
+          '-map', '[outv]',
+          '-map', '[outa]',
+          '-threads', '1',  // Limit to single thread to reduce memory
+        ])
         .output(outputPath);
 
       command.on('error', (err: Error) => {
