@@ -11,15 +11,19 @@ WORKDIR /usr/src/app
 
 # Copy package files
 COPY package*.json ./
+COPY tsconfig.json ./
 
-# Install dependencies
+# Install dependencies (including dev for build)
 RUN npm install
 
 # Copy source code
 COPY . .
 
-# Build application
-RUN npm run build
+# Clean build - ensure fresh compilation
+RUN rm -rf dist tsconfig.tsbuildinfo && npm run build
+
+# Verify build output
+RUN ls -la dist/ && test -f dist/main.js
 
 # Create directories for uploads and processed files
 RUN mkdir -p /usr/src/app/uploads /usr/src/app/processed
