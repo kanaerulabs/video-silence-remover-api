@@ -116,4 +116,4 @@ ISC
 
 ## Author
 
-Sandy Labs
+Kanaeru Labs
