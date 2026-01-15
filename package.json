@@ -22,7 +22,7 @@
     "ffmpeg",
     "nestjs"
   ],
-  "author": "Sandy Labs",
+  "author": "Kanaeru Labs",
   "license": "ISC",
   "dependencies": {
     "@nestjs/common": "^11.1.6",
