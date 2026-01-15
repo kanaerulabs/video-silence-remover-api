@@ -162,7 +162,7 @@ This API is designed to be deployed on Railway:
 
 ## Credits
 
-**Vision Lead**: Sandy
+**Vision Lead**: [Sandy](https://www.linkedin.com/in/sandeep-ai)
 
 **Development**: [Kanaeru Labs](https://github.com/kanaerulabs)
 
